@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 144" width="44" height="40" aria-hidden="true">
+  <path fill="currentColor" d="M0 38 80 2l80 36-80 32Z"/>
+  <path fill="currentColor" d="M0 59C29 55 58 85 80 85S131 55 160 59V83C131 79 102 109 80 109S29 79 0 83Z"/>
+  <path fill="var(--sea,#1956de)" d="M0 94C29 90 58 120 80 120S131 90 160 94V117C131 113 102 143 80 143S29 113 0 117Z"/>
+</svg>
