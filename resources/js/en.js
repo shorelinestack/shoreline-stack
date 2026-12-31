@@ -52,6 +52,7 @@ export const projects = [
     summary:'We built our own studio platform to bring customers and developers together. A private client portal connects project updates, decisions and invoices to the original request.',
     features: [
       ['Application','PHP, Laravel, Vue.js & Inertia.js','We built the customer portal and admin dashboard with reusable Vue components. Laravel checks permissions and validates submissions, while Inertia connects each screen to the server.'],
+      ['Deployment','CI/CD with GitHub Actions','We use automated testing, versioned releases, manual production approval, health checks and automatic rollback.'],
       ['Customers','Individual & organization accounts','Customers can start as individuals and add company details later without losing their project history.'],
       ['Collaboration','Milestones, previews & feedback','Developers share progress, target dates and links to staging and production sites. Customers can review a preview and comment directly on the project.'],
       ['Billing','Estimates, invoices & credits','Customers can accept or decline estimates in the portal. Staff can itemize work and apply credits while keeping the original charges visible.'],
