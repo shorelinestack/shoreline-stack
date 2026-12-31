@@ -76,7 +76,7 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
         <p>{{project.story}}</p>
         <p v-if="project.followUp" class="mt-4">{{project.followUp}}</p>
       </div>
-      <h2>Technology &amp; features</h2>
+      <h2>Technology &amp; features used in this project</h2>
       <dl>
         <div v-for="[category,name,detail] in project.features" :key="category">
           <dt>{{category}}</dt>
