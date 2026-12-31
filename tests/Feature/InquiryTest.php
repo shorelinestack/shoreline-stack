@@ -32,6 +32,19 @@ class InquiryTest extends TestCase
         $this->url = '/admin/inquiries/'.$this->id;
     }
 
+    public function test_contact_and_email_use_the_same_reference_without_padding_the_record_count(): void
+    {
+        Notification::fake();
+        $this->assertSame(3388, $this->id);
+        $this->post('/requests', [
+            'name' => 'Taylor', 'email' => 'taylor@example.test', 'type' => 'quote',
+            'message' => 'Website redesign',
+        ])->assertSessionHas('reference', 'INQ-03389');
+        $this->assertDatabaseCount('inquiries', 2);
+        Notification::assertSentOnDemand(\App\Notifications\StudioNotice::class,
+            fn ($notice) => str_contains($notice->message, 'INQ-03389'));
+    }
+
     public function test_only_admins_can_view_or_act_on_an_inquiry(): void
     {
         $this->get($this->url)->assertRedirect('/login');

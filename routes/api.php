@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/status', [\App\Http\Controllers\StatusController::class, 'json']);
 
 Route::post('/stripe/webhook', \App\Http\Controllers\StripeWebhookController::class);
+Route::post('/resend/webhook', \App\Http\Controllers\ResendWebhookController::class);
 
 Route::prefix('v1')->middleware([DraftAccess::class, 'throttle:60,1,drafts:'])
     ->controller(InvoiceDraftController::class)->group(function () {
