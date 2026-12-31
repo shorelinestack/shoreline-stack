@@ -27,7 +27,7 @@ class InquiryController extends Controller
             'employees' => User::where('is_admin', true)->where('is_active', true)->orderBy('name')->get(['id','name']),
             'estimateId' => DB::table('estimates')->where('inquiry_id', $id)->where('project_id', $inquiry->project_id)
                 ->where('user_id', $inquiry->user_id)->where('status','pending')->latest('id')->value('id'),
-            'projectTitle' => $inquiry->project_id ? DB::table('projects')->where('id',$inquiry->project_id)->where('user_id',$inquiry->user_id)->value('title') : null,
+            'linkedProject' => $inquiry->project_id ? DB::table('projects')->where('id',$inquiry->project_id)->where('user_id',$inquiry->user_id)->first(['id', 'title', 'status', 'start_date']) : null,
             'hasEstimate' => DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending','accepted'])->exists(),
             'accounts' => User::where('is_admin', false)->with('organization:id,owner_id,name')
                 ->orderBy('name')->get(['id', 'name', 'email', 'is_active']),

@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
 import { ArrowLeft, CalendarClock, FilePlus2, History, LockKeyhole, Mail, Send, UserPlus } from 'lucide-vue-next'
 
-const props = defineProps(['employees','estimateId','inquiry', 'hasEstimate', 'projectTitle', 'accounts', 'statuses', 'history', 'simulatedMail', 'mailpit', 'notice'])
+const props = defineProps(['employees','estimateId','inquiry', 'hasEstimate', 'linkedProject', 'accounts', 'statuses', 'history', 'simulatedMail', 'mailpit', 'notice'])
 const endpoint = computed(() => '/admin/inquiries/' + props.inquiry.id)
 const number = computed(() => 'INQ-' + String(props.inquiry.id).padStart(5, '0'))
 const label = value => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('_', ' ')
@@ -104,15 +104,6 @@ function reuse(entry) {
               <option v-for="status in statuses" :key="status" :value="status">{{ label(status) }}</option>
             </select>
           </label>
-          <div class="row">
-            <template v-if="settings.isDirty">
-              <button class="btn small" :disabled="busy">Save changes</button>
-              <button type="button" class="btn secondary small" :disabled="busy" @click="syncSettings">Cancel</button>
-            </template>
-            <button v-else-if="nextStep" type="button" class="btn small" :disabled="busy" @click="advance">{{nextStep[0]}} →</button>
-            <Link v-else-if="estimateId && inquiry.status==='estimate_sent' && assigned && inquiry.project_id" class="btn small"
-              :href="'/work?customer='+assigned.id+'&project='+inquiry.project_id+'&tab=estimates&detail=estimate-'+estimateId">View estimate →</Link>
-          </div>
           <div class="row links">
             <Link v-if="assigned" :href="'/admin/customers/' + assigned.id">View customer →</Link>
             <template v-else>
@@ -128,19 +119,45 @@ function reuse(entry) {
                 </select>
               </label>
             </template>
-            <div v-if="assigned?.is_active && !settings.isDirty" class="row">
-              <template v-if="inquiry.project_id">
-                <Link class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+inquiry.project_id+'&inquiry='+inquiry.id">View project · {{projectTitle}}</Link>
-                <Link v-if="!hasEstimate" class="btn small" :href="'/work/estimates/create?customer='+assigned.id+'&inquiry='+inquiry.id">{{inquiry.status==='estimating'?'Create estimate':'Add estimate'}}</Link>
-              </template>
-              <template v-else>
-                <Link class="btn small" :href="'/work/projects/create?customer='+assigned.id+'&inquiry='+inquiry.id"><FilePlus2 :size="17"/> New project</Link>
-                <Link class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
-              </template>
-            </div>
+          </div>
+          <div class="row workflow-actions">
+            <template v-if="settings.isDirty">
+              <button class="btn small" :disabled="busy">Save changes</button>
+              <button type="button" class="btn secondary small" :disabled="busy" @click="syncSettings">Cancel</button>
+            </template>
+            <button v-else-if="nextStep" type="button" class="btn small" :disabled="busy" @click="advance">{{nextStep[0]}} →</button>
+            <Link v-else-if="estimateId && inquiry.status==='estimate_sent' && assigned && inquiry.project_id" class="btn small"
+              :href="'/work?customer='+assigned.id+'&project='+inquiry.project_id+'&tab=estimates&detail=estimate-'+estimateId">View estimate →</Link>
           </div>
           <small v-for="error in {...settings.errors, ...customer.errors}" :key="error" role="alert">{{error}}</small>
         </form>
+      </section>
+
+      <section class="card row spread project" aria-labelledby="project-title">
+        <div>
+          <h2 id="project-title">Project</h2>
+          <template v-if="linkedProject">
+            <h3>{{linkedProject.title}}</h3>
+            <div class="row">
+              <small>Project #{{linkedProject.id}}</small>
+              <span class="pill">{{label(linkedProject.status)}}</span>
+              <small v-if="linkedProject.start_date">Start date · {{linkedProject.start_date}}</small>
+            </div>
+          </template>
+          <p v-else-if="inquiry.project_id">Linked project unavailable.</p>
+          <p v-else-if="!assigned">Create or link a customer above to choose a project.</p>
+          <p v-else-if="!assigned.is_active">This customer account is inactive.</p>
+          <p v-else>No project linked yet.</p>
+        </div>
+        <small v-if="settings.isDirty">Save or cancel your changes to continue.</small>
+        <div v-else-if="assigned && linkedProject" class="row">
+          <Link class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+linkedProject.id+'&inquiry='+inquiry.id">View project →</Link>
+          <Link v-if="assigned.is_active && !hasEstimate && linkedProject.status!=='cancelled'" class="btn small" :href="'/work/estimates/create?customer='+assigned.id+'&inquiry='+inquiry.id">{{inquiry.status==='estimating'?'Create estimate':'Add estimate'}}</Link>
+        </div>
+        <div v-else-if="assigned?.is_active && !inquiry.project_id" class="row">
+          <Link class="btn small" :href="'/work/projects/create?customer='+assigned.id+'&inquiry='+inquiry.id"><FilePlus2 :size="17"/> New project</Link>
+          <Link class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
+        </div>
       </section>
 
       <section class="card composer">
@@ -202,10 +219,14 @@ h2{margin:0;font-size:22px}
 .pill,.hint{color:var(--sea);background:var(--sky);font-weight:750;border-radius:10px;padding:10px 14px;font-size:14px}
 .pill{border-radius:20px;padding:4px 12px;font-size:13px}
 .columns{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
-.request .workflow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;align-items:end;gap:16px;border:0;border-radius:0;border-top:1px solid var(--line);margin-top:22px;padding:18px 0 0}
+.request .workflow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:16px;border:0;border-radius:0;border-top:1px solid var(--line);margin-top:22px;padding:18px 0 0}
 .workflow label,.workflow select{min-width:0;width:100%}
-.workflow .links,.workflow [role=alert]{grid-column:1/-1}
-.links{justify-content:space-between}
+.workflow [role=alert]{grid-column:1/-1}
+.workflow-actions{justify-content:flex-end}
+.project{gap:18px}
+.project h3{font-size:18px;font-weight:650;margin:10px 0 6px}
+.project p{margin-top:6px}
+@media(max-width:1000px){.workflow-actions{justify-self:end}}
 .links>a{font-weight:650;color:var(--sea)}
 .card,form{border-radius:16px;border:1px solid var(--line);padding:clamp(16px,2vw,26px);background:var(--paper)}
 form{grid-template-columns:minmax(0,1fr);font-size:14px}
