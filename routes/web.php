@@ -49,7 +49,13 @@ Route::post('/logout', function(Request $request){
     return redirect('/');
 });
 
+Route::get('/requests/create', fn () => Inertia::render('Requests', ['creating' => true]))
+    ->middleware('auth')->name('requests.create');
+
 Route::post('/requests', function(Request $request){
+    if ($request->user()) {
+        $request->merge($request->user()->only('name', 'email'));
+    }
     $data=$request->validate([
         'name'=>'required|string|max:100','email'=>'required|email|max:254',
         'message'=>'required|string|max:4000','website'=>'prohibited',
@@ -67,7 +73,7 @@ Route::post('/requests', function(Request $request){
     }
     $id = DB::table('inquiries')->insertGetId($data+['user_id'=>Auth::id(),'created_at'=>now(),'updated_at'=>now()]);
     app(\App\Services\StudioMail::class)->inquiry($id, $data['email']);
-    return redirect('/contact')->with('received',$data['type'])->with('reference', sprintf('INQ-%05d', $id));
+    return redirect(Auth::check() ? '/requests' : '/contact')->with('received',$data['type'])->with('reference', sprintf('INQ-%05d', $id));
 })->middleware('throttle:6,1,inquiry:');
 
 Route::get('/portfolio/{slug}', function (Request $request, string $slug) {
@@ -83,6 +89,9 @@ Route::get('/{section?}',function(Request $request,string $section='home'){
     $pages=['home','services','technologies','process','pricing','about','faq','contact','signup','login','requests','inbox','portfolio','privacy'];
     if ($request->has('page') && in_array($request->query('page'),$pages,true)) {
         return redirect('/'.$request->query('page'));
+    }
+    if ($section==='contact' && Auth::check()) {
+        return to_route('requests.create', $request->only('type', 'service'));
     }
     if ($section==='portal') return redirect(Auth::check() ? '/profile' : '/login');
     abort_unless(in_array($section,$pages,true),404);

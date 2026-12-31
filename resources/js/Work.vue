@@ -214,7 +214,7 @@ function submit(form, path) {
       </label>
       <button type="button" class="btn small secondary" :disabled="personForm.processing" :aria-expanded="addingCustomer" aria-controls="new-customer" @click="toggleCustomer">{{addingCustomer ? 'Cancel' : 'New Customer'}}</button>
       </div>
-      <Link v-else class="btn small" href="/contact">Request new work <ArrowUpRight :size="16" /></Link>
+      <Link v-else class="btn small" href="/requests/create">Request new work <ArrowUpRight :size="16" /></Link>
     </div>
     <form v-if="isAdmin && addingCustomer" id="new-customer" class="placeholder grid gap-4" @submit.prevent="createCustomer">
       <h2>New customer</h2>

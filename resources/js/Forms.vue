@@ -1,14 +1,14 @@
 <script setup>
 import {useForm,Link} from '@inertiajs/vue3'
 import {ref} from 'vue'
-const props=defineProps(['section','emailAvailable','member','received','requests','reference'])
+const props=defineProps(['workspace','section','emailAvailable','member','received','requests','reference'])
 const params=new URLSearchParams(location.search)
 const contact=props.section==='contact'
 const signup=props.section==='signup'
 const times=Array.from({length:28},(_,i)=>String(8+Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00'))
 const day=ref(''),time=ref('10:00')
 const form=useForm(contact?{
-  name:'',email:'',message:params.get('service')?params.get('service')+' — ':'',
+  ...(props.workspace ? {} : {name:'',email:''}),message:params.get('service')?params.get('service')+' — ':'',
   type:['consultation','support'].includes(params.get('type'))?params.get('type'):'quote',
   platform:'Google Meet',website:''
 }:{name:'',email:'',password:'',password_confirmation:''})
@@ -19,7 +19,7 @@ function send(){
 const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 </script>
 <template>
-<section class="wrap block bio">
+<section :class="workspace ? 'bio mt-4' : 'wrap block bio'">
 <template v-if="section==='inbox'">
 <h2>Studio inbox</h2><Link href="/profile">My profile</Link>
 <p v-if="!requests.length">No requests received yet.</p>
@@ -31,15 +31,18 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 </template>
 <template v-else-if="received"><h2>Request received</h2><strong v-if="reference">Reference {{ reference }}</strong><p v-if="received==='consultation'">Your time is pending confirmation. Please wait for a reply before adding it to your calendar.</p><p v-else>Your project details have been saved for review.</p><Link :href="member?'/requests':'/'">{{member?'Review your requests':'Back to home'}} →</Link></template>
 <template v-else>
+<p v-if="workspace">We’ll reply to the email address in your <Link href="/profile">profile</Link>.</p>
+<template v-else>
 <h2>{{contact?(form.type==='consultation'?'Free consultation':'Let’s talk about your project'):signup?'Create an account':'Sign in'}}</h2>
 <p v-if="contact">Email <a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a> or use this form. I aim to reply within 24 hours. You can request a quote or a call without an account.</p>
 <p v-else-if="signup">Track your requests in one place. Already registered? <Link href="/login">Sign in</Link></p>
 <p v-else>New here? <Link href="/signup">Create an account</Link></p>
 <p v-if="signup && emailAvailable === false">You can sign in right away. Email verification and password resets are temporarily unavailable. Save your password somewhere safe.</p>
+</template>
 <form @submit.prevent="send" :autocomplete="contact?'off':undefined">
 <label v-if="contact">How can I help?<select v-model="form.type"><option value="quote">Project quote</option><option value="consultation">Free 30-minute video call</option><option value="support">Technical support</option></select></label>
-<label v-if="signup||contact">Name<input v-model="form.name" required maxlength="100" :autocomplete="contact?'off':'name'"></label>
-<label>Email<input type="email" v-model="form.email" required :autocomplete="contact?'off':'email'"></label>
+<label v-if="!workspace && (signup||contact)">Name<input v-model="form.name" required maxlength="100" :autocomplete="contact?'off':'name'"></label>
+<label v-if="!workspace">Email<input type="email" v-model="form.email" required :autocomplete="contact?'off':'email'"></label>
 <template v-if="contact">
 <input hidden tabindex="-1" autocomplete="off" v-model="form.website">
 <template v-if="form.type==='consultation'">

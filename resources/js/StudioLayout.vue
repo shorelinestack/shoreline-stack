@@ -9,7 +9,7 @@ const account = computed(() => page.props.studio ?? page.props.customerNav)
 const groups = computed(() => page.props.customerNav ? [
   [['My profile','/profile',UserRound],['My requests','/requests',Inbox]],
   [['Estimates','/work?view=estimates',FileText],['Projects','/work?view=projects',BriefcaseBusiness],['Invoices','/work?view=invoices',ReceiptText]],
-  [['New request','/contact',BookOpen]],
+  [['New request','/requests/create',BookOpen]],
 ] : [
   [['Dashboard','/admin',LayoutDashboard],['Inquiries','/admin?view=inquiries',Inbox],['Customers','/admin?view=customers',Users]],
   [['Service catalog','/admin/catalog',BookOpen],['Estimates','/admin/estimates',FileText],['Projects','/admin/projects',BriefcaseBusiness],['Invoices','/admin/invoices',ReceiptText],['Payments','/admin/payments',CreditCard]],
