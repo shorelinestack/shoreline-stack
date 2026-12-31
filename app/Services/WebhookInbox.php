@@ -62,12 +62,18 @@ final class WebhookInbox
         if (!app(StripeSandbox::class)->enabled() || $event->environment !== 'test' ||
             ($data['livemode'] ?? null) !== false || ($invoice['livemode'] ?? null) !== false ||
             ($invoice['object'] ?? '') !== 'invoice' || ($invoice['status'] ?? '') !== 'paid' ||
-            ($invoice['currency'] ?? '') !== 'usd' || ($invoice['amount_remaining'] ?? null) !== 0 ||
-            !is_string($url) || !str_starts_with($url, 'https://invoice.stripe.com/i/')) {
-            return ['review','Unexpected mode, invoice status, currency or hosted link'];
+            ($invoice['currency'] ?? '') !== 'usd' || ($invoice['amount_remaining'] ?? null) !== 0) {
+            return ['review','Unexpected mode, invoice status or currency'];
         }
-        $key = hash('sha256',parse_url($url, PHP_URL_PATH));
-        $payment = Payment::where('invoice_key',$key)->lockForUpdate()->first();
+        // Stripe can rotate hosted URL tokens between finalization and payment.
+        $id = $invoice['id'] ?? null;
+        $payment = is_string($id) && preg_match('/^in_[A-Za-z0-9_]{1,125}$/D', $id)
+            ? Payment::where('stripe_invoice_id', $id)->lockForUpdate()->first() : null;
+        if ($payment && $payment->stripe_invoice_id !== $id) return ['review','Invoice identifier mismatch'];
+        if (!$payment && is_string($url) && str_starts_with($url, 'https://invoice.stripe.com/i/')) {
+            $key = hash('sha256', parse_url($url, PHP_URL_PATH));
+            $payment = Payment::whereNull('stripe_invoice_id')->where('invoice_key',$key)->lockForUpdate()->first();
+        }
         if (!$payment) {
             if (($invoice['metadata']['shoreline_preview'] ?? '') === 'yes') {
                 return ['processed','Sandbox preview paid. No customer invoice issued.'];

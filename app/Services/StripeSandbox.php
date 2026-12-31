@@ -68,7 +68,8 @@ final class StripeSandbox
         $this->verify($this->call('invoices/'.$id), $total);
         $final = $this->call('invoices/'.$id.'/finalize', ['auto_advance'=>'false'], $key.'-final');
         $this->verify($final, $total);
-        if ($final['status'] !== 'open' || !preg_match('~^https://invoice\.stripe\.com/i/[a-zA-Z0-9_/-]+(?:[?#][^\s]*)?$~D', (string)($final['hosted_invoice_url'] ?? ''))) {
+        if (!preg_match('/^in_[A-Za-z0-9_]{1,125}$/D', (string)$id) || ($final['id'] ?? null) !== $id ||
+            $final['status'] !== 'open' || !preg_match('~^https://invoice\.stripe\.com/i/[a-zA-Z0-9_/-]+(?:[?#][^\s]*)?$~D', (string)($final['hosted_invoice_url'] ?? ''))) {
             throw new RuntimeException('No hosted test invoice.');
         }
         return ['id'=>$id,'total'=>$final['total'],'url'=>$final['hosted_invoice_url']];

@@ -213,6 +213,7 @@ final class InvoiceDraftTest extends TestCase
         $this->postJson($url,$payload)->assertRedirect();
         $this->postJson($url,$payload)->assertRedirect();
         $payment = Payment::sole();
+        $this->assertSame('in_sandbox',$payment->stripe_invoice_id);
         $this->assertSame('https://invoice.stripe.com/i/automatic',$payment->invoice_url);
         $this->assertSame(0,$payment->tax_cents);
         $this->assertSame(12001,$payment->amount_cents);

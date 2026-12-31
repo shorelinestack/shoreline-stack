@@ -211,7 +211,9 @@ final class ProjectWorkflow
             $snapshot = $this->commitPayment($id, $data);
             if ($snapshot instanceof Project) return $snapshot;
             try {
-                $data['invoice_url'] = $stripe->hosted($snapshot, $data['request_id'], $tax)['url'];
+                $hosted = $stripe->hosted($snapshot, $data['request_id'], $tax);
+                $data['invoice_url'] = $hosted['url'];
+                $data['stripe_invoice_id'] = $hosted['id'];
             } catch (\RuntimeException|\Illuminate\Http\Client\ConnectionException $error) {
                 throw ValidationException::withMessages(['invoice_url'=>'Stripe could not verify the test invoice. No payment request was published.']);
             }

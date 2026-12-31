@@ -67,6 +67,11 @@ final class WorkTest extends TestCase
             $this->assertDatabaseHas('webhook_events',['event_id'=>$exception['id'],'status'=>'review','processed_at'=>null]);
         }
         $this->assertNull(Payment::sole()->paid_at);
+        Payment::sole()->forceFill(['stripe_invoice_id'=>'in_original'])->save();
+        $send(['id'=>'evt_different_invoice'] + $data)->assertOk();
+        $this->assertNull(Payment::sole()->paid_at);
+        $data['data']['object']['id'] = 'in_original';
+        $data['data']['object']['hosted_invoice_url'] = 'https://invoice.stripe.com/i/rotated';
         $send($data)->assertOk();
         $send($data)->assertOk();
         $refund = ['id'=>'evt_refund','type'=>'charge.refunded','livemode'=>false,'data'=>['object'=>[
