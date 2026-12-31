@@ -16,6 +16,12 @@ final class WebhookInbox
                 if ($event->processed_at) return;
                 [$status, $result] = match ($event->provider) {
                     'stripe' => $this->stripe($event),
+                    'resend' => match ($event->event_type) {
+                        'email.sent', 'email.delivered' => ['processed', 'Delivery update recorded'],
+                        'email.failed', 'email.bounced', 'email.complained', 'email.suppressed',
+                        'email.delivery_delayed' => ['processed', 'Check delivery in Resend'],
+                        default => ['ignored', 'Unsupported event type'],
+                    },
                     default => ['review','No handler configured'],
                 };
                 $event->status = $status;

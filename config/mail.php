@@ -1,5 +1,10 @@
 <?php
 
+$mailer = env('MAIL_MAILER', 'log');
+if ($mailer === 'resend' && !str_starts_with((string) env('RESEND_API_KEY'), 're_')) {
+    $mailer = 'array';
+}
+
 return [
     'studio' => env('STUDIO_INBOX', 'contact@shorelinestack.com'),
 
@@ -18,7 +23,7 @@ return [
     'default' => env('APP_ENV') === 'staging' && PHP_SAPI === 'cli-server'
         && env('APP_URL') === 'http://127.0.0.1:8190'
         && is_file(base_path('private/local-staging/mailpit.enabled'))
-            ? 'mailpit' : env('MAIL_MAILER', 'log'),
+            ? 'mailpit' : $mailer,
 
     /*
     |--------------------------------------------------------------------------
@@ -81,6 +86,8 @@ return [
 
         'resend' => [
             'transport' => 'resend',
+            'from' => ['address' => 'notifications@mail.shorelinestack.com', 'name' => 'Shoreline Stack'],
+            'reply_to' => ['address' => 'contact@shorelinestack.com', 'name' => 'Shoreline Stack'],
         ],
 
         'sendmail' => [
