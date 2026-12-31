@@ -20,6 +20,7 @@ done
 php artisan migrate --force "${paths[@]}"
 sql "$DB_DATABASE" <<'SQL'
 INSERT INTO users (name,email,password) VALUES ('Demo','example@example.test','disabled');
+INSERT INTO inquiries (type,name,email,message) VALUES ('quote','Demo','example@example.test','Original');
 INSERT INTO estimates (user_id,title,scope,amount_cents,terms,due_date,status)
 VALUES (1,'Inventory','Import',50000,'Fixed','2030-01-01','accepted'),
        (1,'Mobile','Preview',25000,'Fixed','2030-02-01','pending');
@@ -31,6 +32,8 @@ backup="$RUNNER_TEMP/shoreline-rehearsal.sql.gz"
 mysqldump "${options[@]}" --single-transaction --no-tablespaces --set-gtid-purged=OFF "$DB_DATABASE" | gzip > "$backup"
 gzip -t "$backup"
 php artisan migrate --force
+[[ $(sql "$DB_DATABASE" -e "SELECT message FROM inquiries WHERE id=1") == Original ]]
+[[ $(sql "$DB_DATABASE" -e "INSERT INTO inquiries (type,name,email,message) VALUES ('quote','Demo','example@example.test','New'); SELECT LAST_INSERT_ID()") == 3388 ]]
 [[ $(sql "$DB_DATABASE" -e "SELECT COUNT(*) FROM estimates e JOIN projects p ON e.project_id=p.id AND e.user_id=p.user_id") == 2 ]]
 [[ $(sql "$DB_DATABASE" -e "SELECT COUNT(*) FROM projects WHERE id=1 AND title='Inventory' AND admin_notes <> 'private rehearsal note'") == 1 ]]
 [[ $(sql "$DB_DATABASE" -e 'SELECT amount_cents FROM payments WHERE project_id=1') == 12000 ]]
