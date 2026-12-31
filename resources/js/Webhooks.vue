@@ -1,4 +1,15 @@
 <script setup>
+import RecordTable from './RecordTable.vue'
+import {computed} from 'vue'
+import {usePage} from '@inertiajs/vue3'
+const page=usePage()
+const list=computed(()=>{
+  const url=new URL(page.url,location.origin)
+  url.searchParams.delete('event')
+  return url.pathname+url.search
+})
+const selected=computed(()=>props.records.data.filter(e=>String(e.id)===new URL(page.url,location.origin).searchParams.get('event')))
+const rows=computed(()=>props.records.data.map(e=>({href:list.value+(list.value.includes('?')?'&':'?')+'event='+e.id,cells:[e.event_type,e.provider,e.status,new Date(e.created_at).toLocaleString()],note:e.environment})))
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import {ref} from 'vue'
 const props=defineProps(['records','providers','filters','days'])
@@ -27,7 +38,9 @@ const filter=()=>router.get('/admin/webhooks',{provider:provider.value||undefine
       </select></label>
       <button class="btn small secondary" @click="router.reload()">Refresh</button>
     </div>
-    <article v-for="e in records.data" :key="e.id">
+    <RecordTable v-if="!selected.length && rows.length" title="Webhooks" :columns="['Event','Provider','Status','Received']" :rows="rows"/>
+    <Link v-if="selected.length" :href="list">← Back to deliveries</Link>
+    <article v-for="e in selected"  :key="e.id">
       <div><strong>{{e.provider}} · {{e.environment}} · {{e.event_type}}</strong>
         <small>{{new Date(e.created_at).toLocaleString()}} · Deliveries {{e.deliveries}} · {{e.event_id}}</small>
       </div>

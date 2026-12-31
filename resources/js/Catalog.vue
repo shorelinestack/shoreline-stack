@@ -1,4 +1,5 @@
 <script setup>
+import RecordTable from './RecordTable.vue'
 import {computed, ref, nextTick} from 'vue'
 import {Head, Link, useForm} from '@inertiajs/vue3'
 import {Archive, ArchiveRestore, Pencil, Plus, Search, X} from 'lucide-vue-next'
@@ -49,6 +50,10 @@ function save() {
   else if (current.value) form.patch(endpoint+'/'+current.value.id, options)
   else form.post(endpoint, options)
 }
+function serviceRow(s) {
+  return {href:s.id,service:s,action:'Edit '+s.name,open:()=>open(s),toggle:s.active?'Archive':'Restore',
+    cells:[s.name,units[s.unit],s.rate_cents==null?'By quote':usd.format(s.rate_cents/100)],note:s.code}
+}
 </script>
 
 <template>
@@ -71,23 +76,11 @@ function save() {
       </label>
     </div>
     <div class="list">
-      <div v-for="s in rows" :key="s.id" class="service">
-        <div>
-          <small class="code">{{s.code}}</small>
-          <h2>{{s.name}}</h2>
-          <small v-if="s.tax_note">{{s.tax_note}}</small>
-        </div>
-        <div class="pricing">
-          <strong>{{s.rate_cents == null ? 'By quote' : usd.format(s.rate_cents/100)}}</strong>
-          <small>{{units[s.unit]}}</small>
-        </div>
-        <div class="actions">
-          <button :aria-label="'Edit '+s.name" @click="open(s)"><Pencil :size="15"/> Edit</button>
-          <button :aria-label="(s.active?'Archive ':'Restore ')+s.name" @click="open(s,true)">
-            <component :is="s.active ? Archive : ArchiveRestore" :size="15"/> {{s.active?'Archive':'Restore'}}
-          </button>
-        </div>
-      </div>
+      <RecordTable v-if="rows.length" title="Services" :columns="['Service','Unit','Rate','Actions']" :rows="rows.map(serviceRow)">
+        <template #actions="{row}">
+          <button class="btn small secondary" :aria-label="row.toggle+' '+row.service.name" @click="open(row.service,true)">{{row.toggle}}</button>
+        </template>
+      </RecordTable>
       <div v-if="!rows.length" class="empty">
         <template v-if="query">No matching services. <button @click="query=''">Clear search</button></template>
         <template v-else>No {{archived?'archived':'active'}} services.</template>

@@ -217,11 +217,11 @@ class WorkController extends Controller
             $project = $this->workflow->reconsider($request->user()->id, $estimate);
             $request->session()->flash('work_notice', 'Estimate reopened for review.');
 
-            return Inertia::location(route('work', ['view'=>'estimates', 'project'=>$project]));
+            return Inertia::location(route('work', ['view'=>'estimates', 'project'=>$project, 'detail'=>$request->boolean('detail')?'estimate-'.$estimate:null]));
         }
         $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null);
 
-        return to_route('work', ['view'=>'estimates','project'=>Estimate::findOrFail($estimate)->project_id])
+        return to_route('work', ['view'=>'estimates','project'=>Estimate::findOrFail($estimate)->project_id, 'detail'=>$request->boolean('detail')?'estimate-'.$estimate:null])
             ->with('work_notice', 'Estimate '.$data['decision'].'.');
     }
 

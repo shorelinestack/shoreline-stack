@@ -1,4 +1,5 @@
 <script setup>
+import RecordTable from './RecordTable.vue'
 import { computed } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
 import { ArrowLeft, ArrowUpRight, LockKeyhole } from 'lucide-vue-next'
@@ -27,6 +28,15 @@ function destination(row) {
   if (props.tab === 'inquiries' || row.event === 'Inquiry received') return '/admin/inquiries/' + row.id
   const project = props.tab === 'projects' ? row.id : row.project_id
   return project ? work + '&project=' + project : work
+}
+const columns=computed(()=>['activity','overview'].includes(props.tab)?['Activity','Event','Date']:
+  props.tab==='inquiries'?['Inquiry','Status','Received']:['Record','Status',props.tab==='billing'?'Issued':'Target','Total'])
+function rowFor(r) {
+  const href=destination(r)
+  if(r.event) return {key:r.event+r.id,href,cells:[r.title,r.event,date(r.occurred_at)]}
+  if(props.tab==='inquiries') return {href,note:'INQ-'+String(r.id).padStart(5,'0')+' · '+r.type,cells:[r.message.slice(0,85),r.status,date(r.created_at)]}
+  const suffix=props.tab==='billing'?'&tab=invoices&detail=SS-INV-'+String(r.id).padStart(6,'0'):props.tab==='estimates'?'&tab=estimates&detail=estimate-'+r.id:''
+  return {href:href+suffix,note:r.label||'#'+r.id,cells:[r.title,r.status?.replaceAll('_',' ')||(r.paid_at?'Paid':'Unpaid'),date(r.created_at||r.due_date),money(r.amount_cents)]}
 }
 </script>
 
@@ -77,23 +87,7 @@ function destination(row) {
           <h2 class="capitalize">{{tab==='overview'?'Recent activity':tab}}</h2>
           <Link v-if="tab==='overview'" :href="path+'?tab=activity'" class="text-sm">View all →</Link>
         </div>
-        <Link class="entry" v-for="row in records.data" :key="(row.event||tab)+row.id" :href="destination(row)">
-          <div v-if="row.event"><small>{{date(row.occurred_at)}} · {{row.event}}</small><strong>{{row.title}}</strong></div>
-          <div v-else-if="tab==='inquiries'">
-            <small>INQ-{{String(row.id).padStart(5,'0')}} · {{row.type}} · {{date(row.created_at)}}</small>
-            <strong class="line-clamp-2">{{row.message}}</strong>
-          </div>
-          <div v-else>
-            <strong>{{row.title}}</strong>
-            <small v-if="tab==='billing'">{{row.label}} · {{row.paid_at?'Paid '+date(row.paid_at):'Issued '+date(row.created_at)}}</small>
-            <small v-else>#{{row.id}} · Target {{date(row.due_date)}}</small>
-          </div>
-          <div v-if="!row.event" class="text-right">
-            <strong v-if="row.amount_cents!=null">{{money(row.amount_cents)}}</strong>
-            <small class="capitalize">{{row.status?.replaceAll('_',' ') || (row.paid_at?'Paid':'Unpaid')}}</small>
-          </div>
-          <ArrowUpRight :size="17" class="shrink-0"/>
-        </Link>
+        <RecordTable v-if="records.data.length" :title="tab" :columns="columns" :rows="records.data.map(rowFor)"/>
         <p v-if="!records.data.length">No {{tab==='overview'?'activity':tab==='billing'?'invoices':tab}} yet.</p>
         <div v-if="tab!=='overview'" class="flex gap-4">
           <Link v-if="records.prev_page_url" :href="records.prev_page_url">← Previous</Link>

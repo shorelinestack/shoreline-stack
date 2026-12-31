@@ -1,4 +1,5 @@
 <script setup>
+import RecordTable from './RecordTable.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { ArrowUpRight, BriefcaseBusiness, CalendarDays, Check, FileText, ReceiptText } from 'lucide-vue-next'
@@ -22,7 +23,34 @@ const initialTab = query.get('tab') ?? query.get('view')
 const tab = ref(query.has('draft') ? 'invoices' : Object.hasOwn(tabs,initialTab) && (props.isAdmin || initialTab!=='inquiries') ? initialTab : 'overview')
 const active = computed(()=> focused.value || props.isAdmin ? tab.value : view.value ?? tab.value)
 const title = computed(() => focused.value ? project.value.title : views[view.value] ?? 'Projects')
-const listing = computed(()=>!focused.value && (props.isAdmin || view.value==='projects'))
+const listing = computed(()=>!focused.value)
+const params = computed(()=>new URL(page.url,location.origin).searchParams)
+const detail = computed(()=>params.value.get('detail'))
+const section = computed(()=>focused.value ? active.value : view.value || 'projects')
+const listUrl = computed(()=>'/work?view='+section.value+(params.value.has('within')?'&project='+project.value.id:'')+(props.isAdmin?'&customer='+props.customer.id:''))
+const recordRows = computed(()=>{
+  const rows = []
+  for (const p of props.projects) {
+    const base = '/work?view='+section.value+'&project='+p.id+(props.isAdmin?'&customer='+props.customer.id:'')+(focused.value?'&within=1':'')+'&detail='
+    if (section.value==='projects') {
+      rows.push({href:'/work?project='+p.id+(props.isAdmin?'&customer='+props.customer.id:''),cells:[p.title,statusText(p.status),p.start_date?date(p.start_date):'—',money(total(p.payments.filter(i=>!i.paid_at)))]})
+    } else if(section.value==='estimates') {
+      for(const e of props.estimates.filter(e=>e.project_id===p.id))
+        rows.push({href:base+'estimate-'+e.id,note:'Estimate #'+e.id,cells:[e.title,p.title,statusText(e.status),date(e.due_date),money(e.amount_cents)],sort:e.created_at})
+    } else {
+      for(const i of [...p.payments,...(props.warrantyInvoices??[]).filter(i=>i.project_id===p.id)]) {
+        const ref=reference(i.recorded_at?'NC':'INV',i.id)
+        const issued=i.recorded_at||i.created_at
+        rows.push({href:base+ref,note:i.label,cells:[ref,p.title,i.recorded_at?'No charge':i.paid_at?'Paid':'Unpaid',issued?date(issued):'—',money(i.amount_cents)],sort:issued})
+      }
+    }
+  }
+  return rows.sort((a,b)=>String(b.sort).localeCompare(String(a.sort)))
+})
+const columns = {projects:['Project','Status','Start date','Unpaid'],estimates:['Estimate','Project','Status','Target','Before tax'],invoices:['Invoice','Project','Status','Issued','Total']}
+const showTable = computed(()=>listing.value || (!props.isAdmin && ['estimates','invoices'].includes(active.value) && !detail.value))
+const matches = (key)=>!detail.value || detail.value===key
+const shownHistory = computed(()=>history.value.filter(e=>matches('estimate-'+e.id)))
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const money = cents => usd.format(cents / 100)
 const date = value => new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { dateStyle: 'medium' })
@@ -68,7 +96,7 @@ function cancelDraft(item) {
 }
 const reference = (type,id) => 'SS-'+type+'-'+String(id).padStart(6,'0')
 const savedDrafts = computed(() => (props.drafts ?? []).filter(item => item.project_id === project.value?.id && (!item.status || item.status === 'draft')))
-const canInvoice = computed(() => props.isAdmin && props.customer?.is_active && project.value?.status !== 'cancelled')
+const canInvoice = computed(() => !detail.value && props.isAdmin && props.customer?.is_active && project.value?.status !== 'cancelled')
 const noCharge = computed(() => draft.value.invoice.lines.length > 0 && draft.value.invoice.amount === '0.00')
 const fingerprint = form => JSON.stringify([form.estimate_id, form.label, form.lines, form.credit_label, form.credit_amount])
 const changed = computed(() => draft.value.editing.id && fingerprint(draft.value.invoice) !== draft.value.editing.baseline)
@@ -236,7 +264,7 @@ const settlement = useForm({})
 function decide(id, value) {
   if (value !== 'declined') decision.reason = ''
   decision.decision = value
-  decision.post('/work/estimates/' + id + '/decision', { onSuccess: () => { tab.value='estimates'; toggleDecline(null); chooseProject(props.estimates.find(e => e.id === id)?.project_id) } })
+  decision.post('/work/estimates/' + id + '/decision?detail=1', { onSuccess: () => { tab.value='estimates'; toggleDecline(null); chooseProject(props.estimates.find(e => e.id === id)?.project_id) } })
 }
 function changeTax() {
   const form = draft.value.invoice
@@ -267,14 +295,14 @@ function submit(form, path) {
   <main class="wrap py-10">
     <div class="row">
       <div>
-        <div class="eyebrow">{{ isAdmin ? 'Administration' : 'Customer portal' }}</div>
+        <div class="eyebrow">{{ detail ? (section==='invoices'?'Invoice':'Estimate') : isAdmin ? 'Administration' : 'Customer portal' }}</div>
         <h1>{{ title }}</h1>
       </div>
-      <div v-if="focused">
+      <div v-if="focused && !detail">
         <Link :href="isAdmin ? '/admin/projects' : '/work?view=projects'">← Back to projects</Link>
         <p>{{customer.name}} · Project #{{project.id}} · {{statusText(project.status)}}</p>
       </div>
-      <div v-else-if="isAdmin" class="customer-picker">
+      <div v-else-if="isAdmin && !detail" class="customer-picker">
       <label class="picker">Customer
         <select name="customer" :value="customer?.id ?? ''" @change="customerLink($event.target.value)">
           <option value="">Choose a customer</option>
@@ -286,7 +314,7 @@ function submit(form, path) {
       <Link class="btn small secondary" :href="'/work/projects/create'+(customer?'?customer='+customer.id:'')">New project</Link>
 
       </div>
-      <Link v-else class="btn small" href="/requests/create">Request new work <ArrowUpRight :size="16" /></Link>
+      <Link v-else-if="!detail" class="btn small" href="/requests/create">Request new work <ArrowUpRight :size="16" /></Link>
     </div>
     <p v-if="notice" role="status"><Check :size="18" />{{ notice }}</p>
     <div v-for="message in decision.errors" role="alert">{{ message }}</div>
@@ -296,29 +324,16 @@ function submit(form, path) {
       <p>Prepare an estimate, share progress or request a payment.</p>
       <Link href="/admin?view=customers">Manage customers →</Link>
     </div>
-    <section v-else-if="listing">
-      <p v-if="!projects.length">No projects yet.</p>
-      <Link v-for="item in projects" :key="item.id" class="row py-4 border-b"
-        :href="'/work?project='+item.id+(isAdmin?'&customer='+customer.id:'')">
-        <strong>{{item.title}}</strong><span>{{statusText(item.status)}} →</span>
-      </Link>
-    </section>
     <template v-else>
-      <section v-if="!focused" class="project-picker">
-        <div class="row">
-
-          <label v-if="projects.length" class="picker">Selected project
-            <select name="project" :value="project.id" @change="chooseProject(Number($event.target.value))">
-              <option v-for="item in projects" :key="item.id" :value="item.id">#{{ item.id }} · {{ item.title }}</option>
-            </select>
-          </label>
-        </div>
-      </section>
-      <nav v-if="project && (focused || isAdmin || !view || view==='projects')" aria-label="Project sections" class="project-tabs">
+      <nav v-if="focused && !detail" aria-label="Project sections" class="project-tabs">
         <template v-for="(label,key) in tabs" :key="key">
           <button v-if="isAdmin || key!=='inquiries'" type="button" :aria-current="tab===key?'page':undefined" @click="tab=key">{{label}}</button>
         </template>
       </nav>
+      <RecordTable v-if="showTable" :title="views[section]" :columns="columns[section]" :rows="recordRows" />
+      <p v-else-if="detail && !recordRows.some(row=>row.href.endsWith('&detail='+detail))">Record unavailable. <Link :href="isAdmin?'/admin/'+section:listUrl">Back to {{section}}</Link></p>
+      <template v-else>
+        <Link v-if="detail" :href="isAdmin?'/admin/'+section:listUrl">← Back to {{section}}</Link>
           <section v-if="isAdmin && project && tab==='inquiries'" class="my-6">
             <h3>Linked inquiries ({{projectInquiries[project.id]?.length || 0}})</h3>
             <p v-if="!projectInquiries[project.id]?.length">No linked inquiries yet.</p>
@@ -328,11 +343,11 @@ function submit(form, path) {
             </Link>
           </section>
       <div v-if="active==='estimates' && project" class="layout single">
-      <Link v-if="isAdmin && project && project.status!=='cancelled'" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&project='+project.id+(inquiry?.project_id===project.id?'&inquiry='+inquiry.id:'')">Add estimate</Link>
+      <Link v-if="!detail && isAdmin && project && project.status!=='cancelled'" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&project='+project.id+(inquiry?.project_id===project.id?'&inquiry='+inquiry.id:'')">Add estimate</Link>
         <section>
-          <h2><FileText />{{ isAdmin ? 'Awaiting a decision' : 'Estimates for review' }}</h2>
-          <p v-if="!openEstimates.length" class="placeholder">No estimates awaiting review.</p>
-          <article v-for="offer in openEstimates" :key="offer.id">
+          <h2 v-if="!detail"><FileText />{{ isAdmin ? 'Awaiting a decision' : 'Estimates for review' }}</h2>
+          <p v-if="!detail && !openEstimates.length" class="placeholder">No estimates awaiting review.</p>
+          <article v-for="offer in openEstimates.filter(e=>matches('estimate-'+e.id))" :key="offer.id">
             <small>Estimate #{{ offer.id }} · {{ projectName(offer.project_id) }}</small>
             <div class="row"><h3>{{ offer.title }}</h3><em>{{ money(offer.amount_cents) }} before applicable tax</em></div>
             <p class="copy">{{ offer.scope }}</p>
@@ -356,9 +371,9 @@ function submit(form, path) {
               <button class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(offer.id)">Decline estimate</button>
             </div>
           </article>
-          <details v-if="history.length" :open="isAdmin || history.some(canRevisit)">
-            <summary>Estimate history for {{ project.title }} ({{ history.length }})</summary>
-            <div v-for="offer in history" :key="offer.id" class="entry">
+          <details v-if="shownHistory.length" :open="!!detail || isAdmin || history.some(canRevisit)">
+            <summary>Estimate history for {{ project.title }} ({{ shownHistory.length }})</summary>
+            <div v-for="offer in shownHistory" :key="offer.id" class="entry">
               <div class="row"><strong>#{{ offer.id }} · {{ offer.title }}</strong><span class="badge">{{ offer.status }}</span></div>
               <small>{{ money(offer.amount_cents) }} · {{ date(offer.due_date) }}</small>
               <p class="copy">{{ offer.scope }}</p>
@@ -420,7 +435,7 @@ function submit(form, path) {
             </section>
             <section v-if="active==='invoices'">
               <h3 class="flex gap-2 items-center"><ReceiptText :size="20" />Invoices</h3>
-              <div v-if="isAdmin && savedDrafts.length" data-testid="invoice-drafts" class="saved-drafts">
+              <div v-if="isAdmin && !detail && savedDrafts.length" data-testid="invoice-drafts" class="saved-drafts">
                 <strong>Private drafts</strong>
                 <small v-for="error in cancellation.errors" role="alert">{{error}}</small>
                 <div v-for="item in savedDrafts" :key="item.id" class="entry">
@@ -534,8 +549,8 @@ function submit(form, path) {
                   <button class="btn small" :disabled="draft.invoice.processing || changed || stale" @click="approveInvoice">{{noCharge?'Confirm no-charge record':'Approve payment request'}}</button>
                 </div>
               </dialog>
-              <div v-if="recorded.length" data-testid="warranty-invoices">
-                <div v-for="item in recorded" :key="item.id" class="entry">
+              <div v-if="recorded.some(i=>matches(reference('NC',i.id)))" data-testid="warranty-invoices">
+                <div v-for="item in recorded.filter(i=>matches(reference('NC',i.id)))" :key="item.id" class="entry">
                   <div class="row"><strong>{{item.label}}</strong><strong>$0.00 due</strong></div>
                   <small v-if="item.estimate_id">Estimate #{{item.estimate_id}}</small>
                   <small>{{reference('NC',item.id)}} · Recorded {{date(item.recorded_at)}}</small>
@@ -546,7 +561,7 @@ function submit(form, path) {
               <p v-if="!invoices.length && !recorded.length">No invoices yet.</p>
               <p v-else-if="isAdmin && outstanding">Verify receipt in Stripe before marking an invoice paid.</p>
               <div v-for="message in settlement.errors" role="alert">{{ message }}</div>
-              <div v-for="invoice in invoices" :key="invoice.id" class="entry">
+              <div v-for="invoice in invoices.filter(i=>matches(reference('INV',i.id)))" :key="invoice.id" class="entry">
                 <div class="row"><strong>{{ invoice.label }}</strong><strong>{{ money(invoice.amount_cents) }}</strong></div>
                 <small>{{reference('INV',invoice.id)}} · <a :href="'/work/invoices/issued/'+invoice.id+'/print'" target="_blank" rel="noopener">{{invoice.paid_at ? 'Print receipt' : 'Print invoice'}} ↗</a></small>
                 <small v-if="invoice.estimate_id">Estimate #{{invoice.estimate_id}}</small>
@@ -566,6 +581,7 @@ function submit(form, path) {
           </div>
         </template>
       </section>
+      </template>
     </template>
   </main>
 </template>
