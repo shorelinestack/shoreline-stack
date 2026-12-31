@@ -198,7 +198,7 @@ class WorkController extends Controller
             ->with('work_notice', 'Estimate available to the customer.');
     }
 
-    public function decide(Request $request, int $estimate): RedirectResponse
+    public function decide(Request $request, int $estimate): Response
     {
         abort_if($request->user()->is_admin, 403);
         $data = $request->validate([
@@ -206,8 +206,10 @@ class WorkController extends Controller
             'reason' => 'nullable|string|max:1000',
         ]);
         if ($data['decision'] === 'reconsider') {
-            $this->workflow->reconsider($request->user()->id, $estimate);
-            return to_route('work')->with('work_notice', 'Estimate reopened for review.');
+            $project = $this->workflow->reconsider($request->user()->id, $estimate);
+            $request->session()->flash('work_notice', 'Estimate reopened for review.');
+
+            return Inertia::location(route('work', ['view'=>'estimates', 'project'=>$project]));
         }
         $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null);
 

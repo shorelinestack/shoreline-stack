@@ -106,7 +106,13 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await click(page,'Decline estimate')
   await page.getByLabel('Reason for declining').fill('Please revise the terms')
   await click(page,'Confirm decline')
-  await click(page,'Reconsider estimate')
+  await Promise.all([
+    page.waitForEvent('domcontentloaded', {timeout:15000}),
+    click(page,'Reconsider estimate')
+  ])
+  await expect(page).toHaveURL(/work\?view=estimates&project=\d+/)
+  await expect(page.getByRole('button',{name:'Accept estimate'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Reconsider estimate'})).toHaveCount(0)
   await expect(page.getByText('Estimate reopened for review.')).toBeVisible()
   await click(page,'Decline estimate')
   await page.getByLabel('Reason for declining').fill('Please review the schedule')

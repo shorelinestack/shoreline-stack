@@ -87,7 +87,10 @@ final class WorkTest extends TestCase
         $this->actingAs($this->owner)->post($path, ['decision'=>'declined', 'reason'=>'Shorter scope'])->assertRedirect();
         $this->actingAs(User::factory()->create())->post($path, $reopen)->assertNotFound();
         $this->actingAs($this->admin)->post($path, $reopen)->assertForbidden();
-        $this->actingAs($this->owner)->post($path, $reopen)->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post($path, $reopen, ['X-Inertia'=>'true'])
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', route('work', ['view'=>'estimates', 'project'=>$old->project_id]))
+            ->assertSessionHas('work_notice', 'Estimate reopened for review.');
         $this->assertSame('pending', $old->refresh()->status);
         $this->assertNull($old->decided_at);
         $this->assertSame('Shorter scope', $old->declines[0]['reason']);

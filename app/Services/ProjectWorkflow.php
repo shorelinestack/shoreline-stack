@@ -116,9 +116,9 @@ final class ProjectWorkflow
         return $latest;
     }
 
-    public function reconsider(int $customer, int $id): void
+    public function reconsider(int $customer, int $id): int
     {
-        DB::transaction(function () use ($customer, $id) {
+        return DB::transaction(function () use ($customer, $id) {
             User::whereKey($customer)->lockForUpdate()->firstOrFail();
             $original = Estimate::where('user_id', $customer)->findOrFail($id);
             $project = Project::where('user_id', $customer)->lockForUpdate()->findOrFail($original->project_id);
@@ -131,6 +131,8 @@ final class ProjectWorkflow
             $estimate->save();
             $this->advanceInquiry($estimate, 'estimate_sent');
             event(new WorkChanged('estimate_reopened', $customer, $id));
+
+            return $project->id;
         });
     }
 
