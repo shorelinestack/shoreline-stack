@@ -44,7 +44,17 @@ class WorkController extends Controller
             if ($inquiry && $inquiry->project_id && !$request->routeIs('estimates.create')) {
                 return redirect('/admin/inquiries/'.$inquiry->id);
             }
+            $revision = null;
+            if ($request->filled('revision')) {
+                abort_unless($customer && $request->routeIs('estimates.create'), 404);
+                $revision = Estimate::where('user_id', $customer->id)->where('status','declined')
+                    ->findOrFail($request->integer('revision'));
+                abort_unless($revision->inquiry_id == ($inquiry->id ?? null), 404);
+                abort_if(Estimate::where('project_id',$revision->project_id)->where('id','>',$revision->id)->exists()
+                    || $revision->project->status === 'cancelled', 409, 'This estimate is no longer available for revision.');
+            }
             return Inertia::render('WorkCreate', [
+                'revision' => $revision,
                 'mode' => $link ? 'link' : ($request->routeIs('projects.create') ? 'project' : 'estimate'),
                 'customer' => $customer,
                 'customers' => $inquiry ? [] : $customers->where('is_active', true)->values(),
@@ -170,8 +180,9 @@ class WorkController extends Controller
         $data = $request->validate([
             'request_id' => 'nullable|uuid',
             'user_id' => 'required|integer|min:1',
+            'revision_of' => 'nullable|integer|min:1',
             'inquiry_id' => 'nullable|integer|min:1',
-            'project_id' => 'nullable|integer|min:1',
+            'project_id' => 'required_with:revision_of|nullable|integer|min:1',
             'title' => 'required|string|max:160',
             'scope' => 'required|string|max:4000',
             'terms' => 'required|string|max:4000',
@@ -190,8 +201,15 @@ class WorkController extends Controller
     public function decide(Request $request, int $estimate): RedirectResponse
     {
         abort_if($request->user()->is_admin, 403);
-        $data = $request->validate(['decision' => 'required|in:accepted,declined']);
-        $this->workflow->decide($request->user()->id, $estimate, $data['decision']);
+        $data = $request->validate([
+            'decision' => 'required|in:accepted,declined,reconsider',
+            'reason' => 'nullable|string|max:1000',
+        ]);
+        if ($data['decision'] === 'reconsider') {
+            $this->workflow->reconsider($request->user()->id, $estimate);
+            return to_route('work')->with('work_notice', 'Estimate reopened for review.');
+        }
+        $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null);
 
         return to_route('work')->with('work_notice', 'Estimate '.$data['decision'].'.');
     }

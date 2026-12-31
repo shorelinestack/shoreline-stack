@@ -3,8 +3,9 @@ import {ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
 import ServiceLines from './ServiceLines.vue'
 
-const props = defineProps(['mode','customer','customers','projects','catalog','inquiry','notice'])
-const title = {estimate:'Create estimate',project:'Create project',link:'Add to existing project'}[props.mode]
+const props = defineProps(['revision','mode','customer','customers','projects','catalog','inquiry','notice'])
+const source = props.revision
+const title = source ? 'Revise estimate #'+source.id : {estimate:'Create estimate',project:'Create project',link:'Add to existing project'}[props.mode]
 const path = props.mode==='estimate' ? '/work/estimates/create' : '/work/projects/create'
 const back = props.inquiry ? '/admin/inquiries/'+props.inquiry.id : props.mode==='estimate' ? '/admin/estimates' : '/admin/projects'
 const initialProject = props.projects.find(p=>p.id===Number(new URLSearchParams(location.search).get('project')))?.id ?? null
@@ -16,9 +17,14 @@ function submitProject(form, url) {
 const projectForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, title:'', request_id:crypto.randomUUID()})
 const linkForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, project_id:null})
 const estimate = useForm({
-  project_id: props.inquiry?.project_id ?? initialProject,
-  user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: '', scope: '',
-  terms: '', due_date: '', amount: '', lines: [], request_id: crypto.randomUUID()
+  revision_of: source?.id,
+  project_id: source?.project_id ?? props.inquiry?.project_id ?? initialProject,
+  user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? '', scope: source?.scope ?? '',
+  terms: source?.terms ?? '', due_date: source?.due_date ?? '', amount: source ? (source.amount_cents/100).toFixed(2) : '',
+  lines: (source?.lines ?? []).map(line => ({
+    service_id: Number(line.service_id), quantity: Number(line.quantity),
+    rate: (line.rate_cents/100).toFixed(2), description: line.description ?? ''
+  })), request_id: crypto.randomUUID()
 })
 const addingCustomer = ref(false)
 const nameInput = ref(null)
@@ -36,6 +42,10 @@ function toggleCustomer() {
   <main class="wrap py-10">
     <Link :href="back">← {{ inquiry ? 'Back to inquiry' : mode==='estimate' ? 'All estimates' : 'All projects' }}</Link>
     <h1>{{ title }}</h1>
+    <section v-if="source" class="context">
+      <strong>Sending a revision keeps the original in estimate history.</strong>
+      <p v-if="source.declines?.at(-1)?.reason" class="whitespace-pre-wrap">Customer feedback · {{ source.declines.at(-1).reason }}</p>
+    </section>
     <p v-if="notice" role="status">{{ notice }}</p>
     <section v-if="inquiry" class="context">
       <strong>{{customer.name}} · INQ-{{String(inquiry.id).padStart(5,'0')}}</strong>
@@ -43,7 +53,7 @@ function toggleCustomer() {
     </section>
     <div v-else class="flex items-end gap-3 flex-wrap mb-6">
       <label class="grow">Customer
-        <select name="customer" :value="customer?.id ?? ''" :disabled="addingCustomer" @change="router.get(path,{customer:$event.target.value})">
+        <select name="customer" :value="customer?.id ?? ''" :disabled="addingCustomer || !!source" @change="router.get(path,{customer:$event.target.value})">
           <option disabled value="">Choose a customer</option>
           <option v-for="user in customers" :key="user.id" :value="user.id">{{user.name}} · {{user.email}}</option>
         </select>
@@ -96,7 +106,7 @@ function toggleCustomer() {
       </form>
       <form v-else data-testid="estimate-form" @submit.prevent="estimate.post('/work/estimates',{preserveState:'errors'})">
           <label>Project for this estimate
-            <select required name="project_id" v-model="estimate.project_id" :disabled="!!inquiry?.project_id">
+            <select required name="project_id" v-model="estimate.project_id" :disabled="!!source || !!inquiry?.project_id">
               <option v-if="!inquiry?.project_id" :value="null">Choose an existing project</option>
               <option v-for="item in projects" :key="item.id" :value="item.id">#{{item.id}} · {{item.title}}</option>
             </select>
@@ -111,7 +121,7 @@ function toggleCustomer() {
           </div>
           <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
-          <button class="btn" :disabled="estimate.processing">Send estimate</button>
+          <button class="btn" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
       </form>
     </template>
     <p v-else-if="customer">This account is inactive.</p>

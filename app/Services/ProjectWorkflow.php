@@ -87,6 +87,12 @@ final class ProjectWorkflow
             } else {
                 $project = Project::create(['user_id' => $customer->id, 'title' => $data['title']]);
             }
+            if (isset($data['revision_of'])) {
+                $source = $this->latestDecline($project, $data['revision_of']);
+                if ($source->inquiry_id != ($data['inquiry_id'] ?? null)) {
+                    throw ValidationException::withMessages(['revision_of'=>'Keep the original inquiry for this revision.']);
+                }
+            }
             $data['project_id'] = $project->id;
             $data['lines'] = ServiceLines::snapshot($data['lines']);
             $estimate = Estimate::create($data);
@@ -100,9 +106,37 @@ final class ProjectWorkflow
         });
     }
 
-    public function decide(int $customer, int $id, string $decision): void
+    private function latestDecline(Project $project, int $id): Estimate
     {
-        DB::transaction(function () use ($customer, $id, $decision) {
+        $latest = $project->estimates()->latest('id')->lockForUpdate()->first();
+        if ($project->status === 'cancelled' || $latest?->id !== $id ||
+            $latest->user_id !== $project->user_id || $latest->status !== 'declined') {
+            throw ValidationException::withMessages(['decision'=>'Only the latest declined estimate on a non-cancelled project can be reopened or revised.']);
+        }
+        return $latest;
+    }
+
+    public function reconsider(int $customer, int $id): void
+    {
+        DB::transaction(function () use ($customer, $id) {
+            User::whereKey($customer)->lockForUpdate()->firstOrFail();
+            $original = Estimate::where('user_id', $customer)->findOrFail($id);
+            $project = Project::where('user_id', $customer)->lockForUpdate()->findOrFail($original->project_id);
+            $estimate = $this->latestDecline($project, $id);
+            $history = $estimate->declines ?: [['at'=>$estimate->decided_at, 'reason'=>null]];
+            $history[array_key_last($history)]['reopened_at'] = now()->toDateTimeString();
+            $estimate->declines = $history;
+            $estimate->status = 'pending';
+            $estimate->decided_at = null;
+            $estimate->save();
+            $this->advanceInquiry($estimate, 'estimate_sent');
+            event(new WorkChanged('estimate_reopened', $customer, $id));
+        });
+    }
+
+    public function decide(int $customer, int $id, string $decision, ?string $reason = null): void
+    {
+        DB::transaction(function () use ($customer, $id, $decision, $reason) {
             $estimate = Estimate::where('user_id', $customer)->lockForUpdate()->findOrFail($id);
             if ($estimate->status === $decision) {
                 return;
@@ -112,6 +146,9 @@ final class ProjectWorkflow
             }
             if ($decision === 'accepted' && $estimate->project()->lockForUpdate()->firstOrFail()->status === 'cancelled') {
                 throw ValidationException::withMessages(['decision' => 'This project was cancelled.']);
+            }
+            if ($decision === 'declined') {
+                $estimate->declines = [...($estimate->declines ?? []), ['at'=>now()->toDateTimeString(), 'reason'=>$reason]];
             }
             $estimate->status = $decision;
             $estimate->decided_at = now();

@@ -77,6 +77,36 @@ final class WorkTest extends TestCase
         $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_wrong','status'=>'review']);
     }
 
+    public function test_reconsideration_preserves_feedback_and_revisions_supersede_declines(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
+        $old = Estimate::sole();
+        $path = "/work/estimates/$old->id/decision";
+        $reopen = ['decision'=>'reconsider'];
+        $this->actingAs($this->owner)->post($path, ['decision'=>'declined', 'reason'=>'Shorter scope'])->assertRedirect();
+        $this->actingAs(User::factory()->create())->post($path, $reopen)->assertNotFound();
+        $this->actingAs($this->admin)->post($path, $reopen)->assertForbidden();
+        $this->actingAs($this->owner)->post($path, $reopen)->assertSessionHasNoErrors();
+        $this->assertSame('pending', $old->refresh()->status);
+        $this->assertNull($old->decided_at);
+        $this->assertSame('Shorter scope', $old->declines[0]['reason']);
+        $this->assertNotEmpty($old->declines[0]['reopened_at']);
+        $this->post($path, ['decision'=>'declined'])->assertRedirect();
+        $this->assertCount(2, $old->refresh()->declines);
+        $revision = ['revision_of'=>$old->id, 'project_id'=>$old->project_id, 'amount'=>'300.00'] + $this->offer();
+        $this->actingAs($this->admin)->post('/work/estimates', $revision)->assertSessionHasNoErrors();
+        $new = Estimate::where('revision_of', $old->id)->sole();
+        $this->assertSame(30000, $new->amount_cents);
+        $this->assertSame(40001, $old->refresh()->amount_cents);
+        $this->actingAs($this->owner)->post($path, $reopen)->assertSessionHasErrors('decision');
+        $this->post("/work/estimates/$new->id/decision", ['decision'=>'accepted'])->assertRedirect();
+        $this->post("/work/estimates/$new->id/decision", $reopen)->assertSessionHasErrors('decision');
+        $this->actingAs($this->admin)->post('/work/estimates', ['request_id'=>(string) Str::uuid()] + $revision)
+            ->assertSessionHasErrors('decision');
+        $this->assertDatabaseCount('estimates', 2);
+    }
+
     private function offer(): array
     {
         return [

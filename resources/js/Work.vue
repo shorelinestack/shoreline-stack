@@ -141,11 +141,22 @@ function recordNoCharge() {
       preserveScroll:true, onSuccess: () => clearInvoice(state)
     })
 }
-const decision = useForm({ decision: '' })
+const declining = ref(null)
+const decision = useForm({ decision: '', reason: '' })
+function toggleDecline(id) {
+  declining.value = id
+  decision.reset()
+  decision.clearErrors()
+}
+function canRevisit(offer) {
+  return offer.status === 'declined' && project.value.status !== 'cancelled'
+    && props.estimates.find(item => item.project_id === offer.project_id)?.id === offer.id
+}
 const settlement = useForm({})
 function decide(id, value) {
+  if (value !== 'declined') decision.reason = ''
   decision.decision = value
-  decision.post('/work/estimates/' + id + '/decision', { onSuccess: () => { chooseProject(props.estimates.find(e => e.id === id)?.project_id) } })
+  decision.post('/work/estimates/' + id + '/decision', { onSuccess: () => { toggleDecline(null); chooseProject(props.estimates.find(e => e.id === id)?.project_id) } })
 }
 function requireTaxReview(event) {
   if (event.target.name !== 'tax_confirmed') draft.value.invoice.tax_confirmed = false
@@ -216,12 +227,23 @@ function submit(form, path) {
             <strong>Payment terms</strong>
             <p class="copy">{{ offer.terms }}</p>
             <small>Estimated completion · {{ date(offer.due_date) }}</small>
-            <div v-if="!isAdmin" class="actions">
+            <small v-if="offer.revision_of">Revision of estimate #{{ offer.revision_of }}</small>
+            <p v-for="entry in offer.declines" class="copy">Declined {{ date(entry.at) }}{{ entry.reason ? ' · '+entry.reason : '' }} · Reopened {{ date(entry.reopened_at) }}</p>
+            <form v-if="!isAdmin && declining===offer.id" @submit.prevent="decide(offer.id, 'declined')">
+              <label>Reason for declining (optional)
+                <textarea v-model="decision.reason" maxlength="1000" rows="3" placeholder="What would you like us to change?"></textarea>
+              </label>
+              <div class="actions">
+                <button class="btn small" :disabled="decision.processing">Confirm decline</button>
+                <button type="button" class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(null)">Cancel</button>
+              </div>
+            </form>
+            <div v-else-if="!isAdmin" class="actions">
               <button class="btn small" :disabled="decision.processing" @click="decide(offer.id, 'accepted')">Accept estimate</button>
-              <button class="btn small secondary" :disabled="decision.processing" @click="decide(offer.id, 'declined')">Decline estimate</button>
+              <button class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(offer.id)">Decline estimate</button>
             </div>
           </article>
-          <details v-if="history.length">
+          <details v-if="history.length" :open="history.some(canRevisit)">
             <summary>Estimate history for {{ project.title }} ({{ history.length }})</summary>
             <div v-for="offer in history" :key="offer.id" class="entry">
               <div class="row"><strong>#{{ offer.id }} · {{ offer.title }}</strong><span class="badge">{{ offer.status }}</span></div>
@@ -229,6 +251,12 @@ function submit(form, path) {
               <p class="copy">{{ offer.scope }}</p>
               <ServiceBreakdown :lines="offer.lines" />
               <small class="copy">{{ offer.terms }}</small>
+              <small v-if="offer.revision_of">Revision of estimate #{{ offer.revision_of }}</small>
+              <p v-for="entry in offer.declines" class="copy">Declined {{ date(entry.at) }}{{ entry.reason ? ' · '+entry.reason : '' }}<template v-if="entry.reopened_at"> · Reopened {{ date(entry.reopened_at) }}</template></p>
+              <div v-if="canRevisit(offer)" class="actions">
+                <Link v-if="isAdmin" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
+                <button v-else class="btn small" :disabled="decision.processing" @click="decide(offer.id,'reconsider')">Reconsider estimate</button>
+              </div>
             </div>
           </details>
         </section>
