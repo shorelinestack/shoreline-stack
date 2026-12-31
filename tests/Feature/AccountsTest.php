@@ -40,10 +40,10 @@ class AccountsTest extends TestCase
         $this->post('/signup', [
             'name' => 'River', 'email' => 'river@example.test',
             'password' => self::NEW_PASSWORD, 'password_confirmation' => self::NEW_PASSWORD,
-        ])->assertRedirect('/portal');
+        ])->assertRedirect('/profile');
         $user = User::firstOrFail();
         $this->assertAuthenticatedAs($user);
-        $this->get('/portal')->assertOk();
+        $this->get('/portal')->assertRedirect('/profile');
         $this->post('/email/verification-notification')->assertRedirect('/profile');
         Notification::assertNothingSent();
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
@@ -54,7 +54,7 @@ class AccountsTest extends TestCase
         $this->post('/signup', [
             'name' => 'River', 'email' => 'river@example.test', 'is_admin' => true,
             'password' => self::NEW_PASSWORD, 'password_confirmation' => self::NEW_PASSWORD,
-        ])->assertRedirect('/portal');
+        ])->assertRedirect('/profile');
         $user = User::firstOrFail();
         $this->assertAuthenticatedAs($user);
         $this->assertFalse($user->is_admin);
@@ -65,7 +65,11 @@ class AccountsTest extends TestCase
         $this->get($link.'&changed=true')->assertForbidden();
         $this->get($this->verificationLink(User::factory()->unverified()->create()))->assertForbidden();
         $this->assertNull($user->fresh()->email_verified_at);
-        $this->get($link)->assertRedirect('/profile');
+        $this->get($link)->assertOk()->assertSee('Verifying your email');
+        $this->post($link.'&changed=true')->assertForbidden();
+        $this->post($this->verificationLink(User::factory()->unverified()->create()))->assertForbidden();
+        $this->assertNull($user->fresh()->email_verified_at);
+        $this->post($link)->assertRedirect('/profile');
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
         $this->post('/email/verification-notification')->assertRedirect('/profile');
         Notification::assertSentToTimes($user, VerifyEmail::class, 1);
@@ -77,7 +81,8 @@ class AccountsTest extends TestCase
         $link = $this->verificationLink($user);
         $this->get($link)->assertRedirect('/login');
         $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect($link);
-        $this->get($link)->assertRedirect('/profile');
+        $this->get($link)->assertOk()->assertSee('Verifying your email');
+        $this->post($link)->assertRedirect('/profile');
         $this->assertTrue($user->fresh()->hasVerifiedEmail());
     }
 

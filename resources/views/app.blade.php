@@ -10,5 +10,12 @@
 @vite('resources/js/app.js')
 @inertiaHead
 </head>
-<body>@inertia</body>
+<body>
+@if(request()->routeIs('profile') && session('account_status') === 'Email verified.')
+    <div id="profile-loading" role="status" style="text-align:center;padding:15vh 1rem;font:1.1rem system-ui;color:var(--ink)">
+        Email verified. Opening your profile…
+    </div>
+@endif
+@inertia
+</body>
 </html>

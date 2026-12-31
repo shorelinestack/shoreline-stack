@@ -1,8 +1,8 @@
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { Head, Link, router, useForm } from '@inertiajs/vue3'
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { ArrowUpRight, BriefcaseBusiness, CalendarDays, Check, FileText, ReceiptText } from 'lucide-vue-next'
-import mark from './mark.svg?raw'
+
 import StripePreview from './StripePreview.vue'
 import SensitiveData from './SensitiveData.vue'
 import ProjectCollaboration from './ProjectCollaboration.vue'
@@ -10,6 +10,13 @@ import ServiceLines from './ServiceLines.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
 
 const props = defineProps(['stripeSandbox','isAdmin', 'customers', 'customer', 'inquiry', 'estimates', 'projects', 'statuses', 'notice', 'catalog', 'drafts', 'warrantyInvoices'])
+const page = usePage()
+const views = {estimates:'Estimates', projects:'Projects', invoices:'Invoices'}
+const view = computed(() => {
+  const tab = new URL(page.url, location.origin).searchParams.get('view')
+  return !props.isAdmin && Object.hasOwn(views, tab) ? tab : null
+})
+const title = computed(() => views[view.value] ?? 'Estimates & projects')
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const money = cents => usd.format(cents / 100)
 const date = value => new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { dateStyle: 'medium' })
@@ -189,18 +196,12 @@ function submit(form, path) {
 </script>
 
 <template>
-  <Head title="Estimates & projects | Shoreline Stack" />
-  <header v-if="!isAdmin">
-    <div class="wrap flex items-center justify-between">
-      <Link href="/" class="brand"><span v-html="mark"></span>Shoreline<span>Stack</span></Link>
-      <div class="flex gap-4 text-sm"><Link v-if="isAdmin" href="/admin">Admin</Link><Link href="/portal">Portal</Link></div>
-    </div>
-  </header>
+  <Head :title="title + ' | Shoreline Stack'" />
   <main class="wrap py-10">
     <div class="row">
       <div>
         <div class="eyebrow">{{ isAdmin ? 'Administration' : 'Customer portal' }}</div>
-        <h1>Estimates &amp; projects</h1>
+        <h1>{{ title }}</h1>
       </div>
       <div v-if="isAdmin" class="customer-picker">
       <label class="picker">Customer
@@ -248,7 +249,7 @@ function submit(form, path) {
     <template v-else>
       <section class="project-picker">
         <div class="row">
-          <h2><BriefcaseBusiness />Projects</h2>
+          <h2 v-if="!view"><BriefcaseBusiness />Projects</h2>
           <label v-if="projects.length" class="picker">Selected project
             <select name="project" :value="project.id" @change="chooseProject(Number($event.target.value))">
               <option v-for="item in projects" :key="item.id" :value="item.id">#{{ item.id }} · {{ item.title }}</option>
@@ -261,7 +262,7 @@ function submit(form, path) {
           <div v-for="message in newProject.errors" role="alert">{{ message }}</div>
         </form>
       </section>
-      <div class="layout" :class="{ single: !isAdmin }">
+      <div v-if="!view || view==='estimates'" class="layout" :class="{ single: !isAdmin }">
         <section>
           <h2><FileText />{{ isAdmin ? 'Awaiting a decision' : 'Estimates for review' }}</h2>
           <p v-if="!openEstimates.length" class="placeholder">No estimates awaiting review.</p>
@@ -315,7 +316,7 @@ function submit(form, path) {
         </form>
         <p v-else-if="isAdmin">This customer account is inactive.</p>
       </div>
-      <section class="projects">
+      <section v-if="view!=='estimates'" class="projects">
         <p v-if="!project" class="placeholder">No projects yet.</p>
         <template v-else>
           <div class="overview">
@@ -328,7 +329,8 @@ function submit(form, path) {
             <div><small>Approved before tax</small><strong>{{ money(total(accepted)) }}</strong></div>
             <div><small>Unpaid invoices</small><strong>{{ money(outstanding) }}</strong></div>
           </div>
-          <ServiceBreakdown v-for="offer in accepted" :key="offer.id" :lines="offer.lines" :title="`Approved services · #${offer.id}`" />
+          <template v-if="view!=='invoices'">
+          <ServiceBreakdown v-for="offer in accepted"  :key="offer.id" :lines="offer.lines" :title="`Approved services · #${offer.id}`" />
           <p v-if="project.start_date">Start date · {{ date(project.start_date) }}</p>
           <details v-if="isAdmin" :key="'details-'+project.id">
             <summary>Project schedule</summary>
@@ -340,8 +342,9 @@ function submit(form, path) {
           </details>
           <SensitiveData v-if="isAdmin" :key="'private-'+project.id" :project-id="project.id" />
           <ProjectCollaboration :key="'collab-'+project.id" :project="project" :is-admin="isAdmin" :can-edit="!!customer.is_active" />
-          <div class="layout" :key="project.id">
-            <section>
+          </template>
+          <div class="layout" :class="{ single: view }" :key="project.id">
+            <section v-if="view!=='invoices'">
               <h3>Project updates</h3>
               <form v-if="isAdmin && customer.is_active" data-testid="update-form" @submit.prevent="submit(draft.update, 'projects/' + project.id + '/updates')">
                 <label>Project status<select name="status" v-model="draft.update.status">
@@ -357,7 +360,7 @@ function submit(form, path) {
                 <p class="copy">{{ update.body }}</p>
               </div>
             </section>
-            <section>
+            <section v-if="view!=='projects'">
               <h3 class="flex gap-2 items-center"><ReceiptText :size="20" />Invoices</h3>
               <div v-if="isAdmin && savedDrafts.length" data-testid="invoice-drafts" class="saved-drafts">
                 <strong>Private drafts</strong>

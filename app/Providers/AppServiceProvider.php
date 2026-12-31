@@ -23,9 +23,14 @@ class AppServiceProvider extends ServiceProvider
             new \App\Mail\GraphTransport($config)
         );
 
+        \Inertia\Inertia::share('customerNav', function () {
+            $user = request()->user();
+            return $user && !$user->is_admin && request()->is('profile', 'work', 'requests')
+                ? $user->only('name') : null;
+        });
         \Inertia\Inertia::share('studio', function () {
             $user = request()->user();
-            if (!$user?->is_admin || !request()->is('admin', 'admin/*', 'work', 'profile')) {
+            if (!$user?->is_admin || !request()->is('admin', 'admin/*', 'work', 'profile', 'requests')) {
                 return null;
             }
             return [

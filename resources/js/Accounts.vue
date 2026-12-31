@@ -24,22 +24,22 @@ function submitRecovery() {
 <Head :title="titles[section] + ' | Shoreline Stack'">
   <meta name="referrer" content="no-referrer" />
 </Head>
-<header v-if="!$page.props.studio"><div class="wrap flex items-center justify-between">
+<header v-if="!profile"><div class="wrap flex items-center justify-between">
   <Link class="brand" href="/"><span v-html="logo"></span>Shoreline<span>Stack</span></Link>
-  <Link v-if="profile" href="/portal">Your portal</Link>
-  <Link v-else href="/login">Sign in</Link>
+  <Link href="/login">Sign in</Link>
 </div></header>
 <main class="wrap block bio">
   <span class="eyebrow"><LockKeyhole :size="16"/> Account settings</span>
   <h2>{{ titles[section] }}</h2>
   <p v-if="status" role="status" class="flex gap-2 items-center"><CheckCircle2 :size="20" class="shrink-0"/>{{ status }}</p>
   <template v-if="profile">
+    <Link v-if="$page.props.studio" href="/requests">My requests</Link>
     <div class="flex gap-3 items-center flex-wrap mb-5">
       <span v-if="profile.email_verified_at" class="flex gap-2 items-center"><CheckCircle2 :size="18"/> Email verified</span>
       <template v-else>
         <span class="flex gap-2 items-center"><Mail :size="18"/> Email awaiting verification</span>
         <small v-if="emailAvailable === false">Email verification is temporarily unavailable.</small>
-        <button v-else :disabled="verification.processing" @click="verification.post('/email/verification-notification')">Resend link</button>
+        <button v-else :disabled="verification.processing" @click="verification.post('/email/verification-notification')">{{verification.processing ? 'Sending…' : 'Resend link'}}</button>
       </template>
     </div>
     <OrganizationForm v-if="!$page.props.studio" :key="organization?.id??0" :organization="organization" :company="profile.company"/>

@@ -1,7 +1,7 @@
 <script setup>
 import {ref} from 'vue'
 import {Head,Link,router,useForm} from '@inertiajs/vue3'
-import {ArrowUpRight} from 'lucide-vue-next'
+import {ArrowUpRight, LoaderCircle} from 'lucide-vue-next'
 const props=defineProps(['section','records','filters','security','simulatedMail','notice','credits'])
 const policy=useForm({require_email:!!props.security?.require_email,require_totp:!!props.security?.require_totp,current_password:''})
 const title=props.section[0].toUpperCase()+props.section.slice(1)
@@ -20,18 +20,21 @@ const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters
     <a v-if="section==='invoices'" href="/admin/invoice-tax.csv" download>Download tax review CSV · payment requests</a>
     <template v-if="section==='settings'">
     <Link href="/admin/webhooks" class="btn secondary small">Webhook inbox →</Link>
-    <form class="security" @submit.prevent="policy.put('/admin/settings/security',{preserveScroll:true,onFinish:()=>{ policy.current_password='' }})">
+    <form class="security" @submit.prevent="!policy.processing && policy.put('/admin/settings/security',{preserveScroll:true,onFinish:()=>{ policy.current_password='' }})">
       <h2>Customer security</h2>
       <p>These requirements apply to all customers, including those already signed in. Administrator access is unchanged.</p>
-      <label><input type="checkbox" v-model="policy.require_email"> Require email verification</label>
+      <label><input type="checkbox" :disabled="policy.processing" v-model="policy.require_email"> Require email verification</label>
       <small>Customers must open a verification link before accessing their account.</small>
       <p v-if="simulatedMail" class="warning">Email delivery is simulated here. Unverified customers cannot receive a link. Keep this off for normal preview use.</p>
-      <label><input type="checkbox" v-model="policy.require_totp"> Require two-step verification</label>
+      <label><input type="checkbox" :disabled="policy.processing" v-model="policy.require_totp"> Require two-step verification</label>
       <small>Customers pair an authenticator app and receive recovery codes. Turning this off pauses the requirement and retains existing pairings.</small>
       <label>Confirm your admin password<input type="password" v-model="policy.current_password" autocomplete="current-password" required></label>
       <div role="alert" v-for="error in policy.errors">{{error}}</div>
-      <button class="btn small" :disabled="policy.processing">Save security settings</button>
-      <strong v-if="notice" role="status">{{notice}}</strong>
+      <button class="btn small" :disabled="policy.processing">
+        <LoaderCircle v-if="policy.processing" :size="16" class="motion-safe:animate-spin" aria-hidden="true"/>
+        {{ policy.processing ? 'Saving…' : 'Save security settings' }}
+      </button>
+      <strong role="status">{{ policy.processing ? 'Saving your security settings…' : policy.hasErrors ? '' : notice }}</strong>
     </form>
     <div class="panel">
       <h2>Appearance</h2>

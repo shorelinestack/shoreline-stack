@@ -18,7 +18,7 @@ function enlarge(project) {
 }
 const appearance=window.shorelineAppearance
 const nav={home:'Home',services:'Services',technologies:'Technologies',pricing:'Pricing',portfolio:'Portfolio',about:'About',contact:'Contact'}
-const titles={...nav,faq:'FAQs',process:'How it works',login:'Sign in',signup:'Sign up',inbox:'Studio inbox',portal:'Your requests',privacy:'Privacy'}
+const titles={...nav,faq:'FAQs',process:'How it works',login:'Sign in',signup:'Sign up',inbox:'Studio inbox',requests:'Your requests',privacy:'Privacy'}
 const highlights=[[Award,'20+ years','of experience'],[Tags,'From $25','for small fixes'],[CalendarDays,'Free consultation','30-minute video call'],[ShieldCheck,'90-day warranty','on development'],[Globe2,'Worldwide','based in New Jersey'],[Handshake,'Month to month','no long contracts']]
 const icons=[CodeXml,PanelsTopLeft,Wrench,Workflow,Server,MessagesSquare]
 const home=computed(()=>props.section==='home')
@@ -36,7 +36,7 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <nav :class="{open:menu}" @click="menu=false"><Link v-for="(label,key) in nav" :href="key==='home'?'/':'/'+key" :aria-current="(section===key || (project && key==='portfolio'))?'page':undefined">{{label}}</Link></nav>
 <div class="flex items-center gap-3">
 <select id="appearance" aria-label="Color mode" :value="appearance.mode" @change="appearance.select($event.target.value)"><option value="system">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
-<Link class="btn small" :href="member?'/portal':'/signup'">{{member?'Account':'Sign up'}} <ArrowRight :size="16"/></Link>
+<Link class="btn small" :href="member?'/profile':'/signup'">{{member?'Account':'Sign up'}} <ArrowRight :size="16"/></Link>
 <button class="toggle" aria-label="Navigation" :aria-expanded="menu" @click="menu=!menu"><X v-if="menu"/><Menu v-else/></button>
 </div></div></header>
 <main>
@@ -170,10 +170,10 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <Link v-if="home" href="/about">More about Christopher →</Link><p v-else>Over 20 years, I’ve worked with startups, small businesses and enterprise teams across healthcare, finance, banking, retail and e-commerce. Today I work remotely with customers worldwide.</p></section>
 <section class="wrap block" v-if="home&&testimonials.length"><h2>Customer stories</h2><blockquote v-for="item in testimonials">{{item.quote}} — {{item.name}}</blockquote></section>
 <section v-if="show('faq')" class="wrap block bio"><h2>Frequently asked questions</h2><details v-for="[q,a] in faq.slice(0,home?4:faq.length)"><summary>{{q}}</summary><p>{{a}}</p></details><Link v-if="home" href="/faq">All questions →</Link></section>
-<Forms v-if="['login','signup','contact','portal','inbox'].includes(section)" :key="$page.url" v-bind="props"/>
+<Forms v-if="['login','signup','contact','requests','inbox'].includes(section)" :key="$page.url" v-bind="props"/>
 <section class="wrap block bio" v-if="section==='privacy'"><h2>Privacy</h2><p>We store account and contact details, inquiries, estimates, project updates and invoice records to manage your work. We use your email for account and project notifications. Hosted invoices open on Stripe, where you enter your payment details.</p><p>Session cookies keep you signed in and your browser stores your color preference. Please omit passwords, health information and sensitive customer data from requests.</p><Link href="/contact">Ask about your data →</Link></section>
-<section class="call" v-if="!project && !['login','signup','contact','portal','inbox'].includes(section)"><h2>What would you like to build?</h2><Link class="btn" :href="book">Request a free consultation <ArrowRight/></Link></section>
+<section class="call" v-if="!project && !['login','signup','contact','requests','inbox'].includes(section)"><h2>What would you like to build?</h2><Link class="btn" :href="book">Request a free consultation <ArrowRight/></Link></section>
 </main>
-<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/portal':'/login'">{{member?'Account':'Sign in'}}</Link><a href="/status">Status · v{{ appVersion }}</a></div></footer>
+<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/profile':'/login'">{{member?'Account':'Sign in'}}</Link><a href="/status">Status · v{{ appVersion }}</a></div></footer>
 </template>
 
