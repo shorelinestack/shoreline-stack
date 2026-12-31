@@ -30,7 +30,7 @@ Route::post('/signup', function(Request $request){
     if (CustomerSecurity::emailAvailable()) {
         event(new \Illuminate\Auth\Events\Registered($user));
     }
-    return redirect('/portal');
+    return redirect('/profile');
 })->middleware(['guest','throttle:5,1,signup:']);
 
 Route::post('/login', function(Request $request){
@@ -39,7 +39,7 @@ Route::post('/login', function(Request $request){
     }
     $request->session()->forget('security');
     $request->session()->regenerate();
-    return redirect()->intended('/portal');
+    return redirect()->intended('/profile');
 })->middleware(['guest','throttle:6,1,login:']);
 
 Route::post('/logout', function(Request $request){
@@ -80,21 +80,22 @@ Route::get('/portfolio/{slug}', function (Request $request, string $slug) {
 })->whereIn('slug', ['shoreline-stack', 'ember-oak', 'stockflow-api', 'stockflow-web']);
 
 Route::get('/{section?}',function(Request $request,string $section='home'){
-    $pages=['home','services','technologies','process','pricing','about','faq','contact','signup','login','portal','inbox','portfolio','privacy'];
+    $pages=['home','services','technologies','process','pricing','about','faq','contact','signup','login','requests','inbox','portfolio','privacy'];
     if ($request->has('page') && in_array($request->query('page'),$pages,true)) {
         return redirect('/'.$request->query('page'));
     }
+    if ($section==='portal') return redirect(Auth::check() ? '/profile' : '/login');
     abort_unless(in_array($section,$pages,true),404);
     if ($section==='inbox') abort_unless($request->user()?->is_admin,403);
-    if ($section==='portal' && !Auth::check()) return redirect('/login');
-    if (Auth::check() && in_array($section,['signup','login'])) return redirect('/portal');
-    return Inertia::render('Site',[
+    if ($section==='requests' && !Auth::check()) return redirect('/login');
+    if (Auth::check() && in_array($section,['signup','login'])) return redirect('/profile');
+    return Inertia::render($section === 'requests' ? 'Requests' : 'Site',[
         'appVersion' => config('app.version'),
         'emailAvailable'=>CustomerSecurity::emailAvailable(),
         'section'=>$section,
         'member'=>$request->user()?->only('id','name','email','is_admin'),
         'received'=>session('received'), 'reference'=>session('reference'),
-        'requests'=>$section==='inbox' ? DB::table('inquiries')->latest()->get() : ($section==='portal' ? DB::table('inquiries')->where('user_id',Auth::id())->latest()->get(['id','type','message','platform','preferred_at','created_at','status'])
+        'requests'=>$section==='inbox' ? DB::table('inquiries')->latest()->get() : ($section==='requests' ? DB::table('inquiries')->where('user_id',Auth::id())->latest()->get(['id','type','message','platform','preferred_at','created_at','status'])
             ->map(function ($row) {
                 $row->status = match ($row->status) {
                     'contacted' => 'Contacted', 'consultation_scheduled' => 'Consultation scheduled',

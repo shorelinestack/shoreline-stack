@@ -15,7 +15,7 @@ class StudioTest extends TestCase
         $this->assertDatabaseHas('inquiries',['user_id'=>null,'type'=>'quote']);
         $this->get('/inbox')->assertForbidden();
         $user=User::factory()->create();
-        $this->actingAs($user)->get('/portal')->assertDontSee('Guest inquiry');
+        $this->actingAs($user)->get('/requests')->assertDontSee('Guest inquiry');
         $this->get('/inbox')->assertForbidden();
         $user->is_admin=true;
         $user->save();
@@ -30,7 +30,7 @@ class StudioTest extends TestCase
         $this->post('/requests',$input+['preferred_at'=>'2035-06-21T22:00'])->assertSessionHasErrors('preferred_at');
         $this->post('/requests',$input+['preferred_at'=>'2035-06-21T21:30'])->assertRedirect('/contact');
         $this->assertDatabaseHas('inquiries',['preferred_at'=>'2035-06-22 01:30:00']);
-        $this->get('/portal')->assertSee('Private project');
-        $this->actingAs(User::factory()->create())->get('/portal')->assertDontSee('Private project');
+        $this->get('/requests')->assertSee('Private project');
+        $this->actingAs(User::factory()->create())->get('/requests')->assertDontSee('Private project');
     }
 }

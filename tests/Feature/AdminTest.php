@@ -135,7 +135,7 @@ class AdminTest extends TestCase
         $this->assertDatabaseHas('users', $details + ['is_active' => false]);
         $this->patch($url, $details + ['is_active' => true])->assertSessionHas('admin_notice');
         $this->post('/logout');
-        $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/portal');
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/profile');
         $this->assertAuthenticatedAs($user);
     }
 
@@ -184,9 +184,9 @@ class AdminTest extends TestCase
         $this->actingAs($this->admin)->patch('/admin/inquiries/'.$this->inquiry, $fields)
             ->assertSessionHas('admin_notice');
         $this->assertDatabaseHas('inquiries', ['id' => $this->inquiry] + $fields);
-        $this->actingAs($this->customer)->get('/portal')->assertOk()->assertSee('Build a dashboard')
+        $this->actingAs($this->customer)->get('/requests')->assertOk()->assertSee('Build a dashboard')
             ->assertDontSee('Private inquiry note')->assertDontSee('Private customer note');
-        $this->actingAs(User::factory()->create())->get('/portal')->assertDontSee('Build a dashboard');
+        $this->actingAs(User::factory()->create())->get('/requests')->assertDontSee('Build a dashboard');
     }
 
     public function test_cannot_link_invalid_accounts_or_move_inquiry_with_open_estimate(): void

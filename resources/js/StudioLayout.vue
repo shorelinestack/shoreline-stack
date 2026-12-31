@@ -5,13 +5,21 @@ import {BookOpen, LayoutDashboard, Inbox, Users, FileText, BriefcaseBusiness, Re
 import logo from './mark.svg?raw'
 
 const page = usePage()
-const groups = [
+const account = computed(() => page.props.studio ?? page.props.customerNav)
+const groups = computed(() => page.props.customerNav ? [
+  [['My profile','/profile',UserRound],['My requests','/requests',Inbox]],
+  [['Estimates','/work?view=estimates',FileText],['Projects','/work?view=projects',BriefcaseBusiness],['Invoices','/work?view=invoices',ReceiptText]],
+  [['New request','/contact',BookOpen]],
+] : [
   [['Dashboard','/admin',LayoutDashboard],['Inquiries','/admin?view=inquiries',Inbox],['Customers','/admin?view=customers',Users]],
   [['Service catalog','/admin/catalog',BookOpen],['Estimates','/admin/estimates',FileText],['Projects','/admin/projects',BriefcaseBusiness],['Invoices','/admin/invoices',ReceiptText],['Payments','/admin/payments',CreditCard]],
   [['Settings','/admin/settings',Settings],['My profile','/profile',UserRound]],
-]
+])
 const active = computed(()=>{
   const url = new URL(page.url, location.origin)
+  if (page.props.customerNav && url.pathname === '/work') {
+    return '/work?view=' + (url.searchParams.get('view') || 'projects')
+  }
   for (const section of ['inquiries','customers']) {
     if(url.pathname.startsWith('/admin/'+section+'/')) return '/admin?view='+section
   }
@@ -30,13 +38,13 @@ watch(()=>page.url,close)
 </script>
 
 <template>
-  <slot v-if="!page.props.studio"/>
+  <slot v-if="!account"/>
   <div v-else class="studio" :class="{compact,drawer}" @keydown.esc="close">
     <button v-if="drawer" class="shade" aria-label="Close navigation" @click="close"/>
-    <aside id="studio-sidebar" aria-label="Administration menu">
-      <Link class="wordmark" href="/admin" aria-label="Shoreline Stack" @click="close"><span v-html="logo"/><span class="caption">Shoreline <b>Stack</b></span></Link>
+    <aside id="studio-sidebar" :aria-label="page.props.studio ? 'Administration menu' : 'Customer menu'">
+      <Link class="wordmark" :href="page.props.studio ? '/admin' : '/profile'" aria-label="Shoreline Stack" @click="close"><span v-html="logo"/><span class="caption">Shoreline <b>Stack</b></span></Link>
       <button class="mobile dismiss" aria-label="Close menu" @click="close"><X/></button>
-      <div role="navigation" aria-label="Studio">
+      <div role="navigation" :aria-label="page.props.studio ? 'Studio' : 'Customer'">
         <div class="group-links" v-for="group in groups" :key="group[0][0]">
           <Link v-for="[label,path,icon] in group" :key="path" :href="path" :title="label" :aria-label="label"
             :aria-current="active===path?'page':null" @click="close">
@@ -54,10 +62,10 @@ watch(()=>page.url,close)
       <div class="bar">
         <button class="desktop" :aria-label="compact?'Expand sidebar':'Collapse sidebar'" @click="toggle"><PanelLeft :size="20"/></button>
         <button class="mobile" aria-label="Open menu" aria-controls="studio-sidebar" @click="drawer=true"><Menu :size="22"/></button>
-        <span>Administration</span>
-        <button class="bell" aria-label="Notifications" :aria-expanded="alerts" @click="alerts=!alerts"><Bell :size="20"/><i v-if="page.props.studio.new"/></button>
-        <Link class="account" href="/profile" aria-label="Account settings"><b>{{page.props.studio.name.charAt(0).toUpperCase()}}</b><span>{{page.props.studio.name}}</span></Link>
-        <div class="notifications" v-if="alerts">
+        <span>{{ page.props.studio ? 'Administration' : 'My account' }}</span>
+        <button v-if="page.props.studio" class="bell" aria-label="Notifications" :aria-expanded="alerts" @click="alerts=!alerts"><Bell :size="20"/><i v-if="page.props.studio.new"/></button>
+        <Link class="account" href="/profile" aria-label="Account settings"><b>{{account.name.charAt(0).toUpperCase()}}</b><span>{{account.name}}</span></Link>
+        <div class="notifications" v-if="page.props.studio && alerts">
           <strong>Notifications</strong>
           <Link href="/admin?view=inquiries&status=new" @click="close">{{page.props.studio.new}} new {{page.props.studio.new===1?'inquiry':'inquiries'}} →</Link>
         </div>
@@ -80,7 +88,7 @@ aside{display:flex;flex-direction:column;background:#102047;color:white;position
 .number{margin-left:auto;background:#ffffff24;padding:0 7px;border-radius:10px;font-size:12px}
 .bottom{margin-top:auto}.bar{background:var(--paper);height:70px;border-bottom:1px solid var(--line);padding:0 4%;position:relative;color:var(--text);font-size:14px;font-weight:700}
 .bar button{color:var(--text);padding:6px}.bell{margin-left:auto;position:relative}.bell i{position:absolute;background:var(--sea);border:2px solid var(--paper);border-radius:50%;width:11px;height:11px;right:4px;top:3px}
-.account{color:var(--ink);border-left:1px solid var(--line);padding-left:16px}.account span{max-width:18ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar>span+.account{margin-left:auto}.account{color:var(--ink);border-left:1px solid var(--line);padding-left:16px}.account span{max-width:18ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .account b{display:grid;place-items:center;color:var(--sea);background:var(--sky);border-radius:50%;width:34px;height:34px}
 .notifications{position:absolute;right:4%;top:62px;padding:18px;display:grid;gap:8px;background:var(--paper);border:1px solid var(--line);box-shadow:0 8px 24px #1321441a;z-index:10;border-radius:12px}
 .content :deep(main.wrap){width:min(92%,1280px)}

@@ -40,10 +40,10 @@ class AccountsTest extends TestCase
         $this->post('/signup', [
             'name' => 'River', 'email' => 'river@example.test',
             'password' => self::NEW_PASSWORD, 'password_confirmation' => self::NEW_PASSWORD,
-        ])->assertRedirect('/portal');
+        ])->assertRedirect('/profile');
         $user = User::firstOrFail();
         $this->assertAuthenticatedAs($user);
-        $this->get('/portal')->assertOk();
+        $this->get('/portal')->assertRedirect('/profile');
         $this->post('/email/verification-notification')->assertRedirect('/profile');
         Notification::assertNothingSent();
         $this->assertFalse($user->fresh()->hasVerifiedEmail());
@@ -54,7 +54,7 @@ class AccountsTest extends TestCase
         $this->post('/signup', [
             'name' => 'River', 'email' => 'river@example.test', 'is_admin' => true,
             'password' => self::NEW_PASSWORD, 'password_confirmation' => self::NEW_PASSWORD,
-        ])->assertRedirect('/portal');
+        ])->assertRedirect('/profile');
         $user = User::firstOrFail();
         $this->assertAuthenticatedAs($user);
         $this->assertFalse($user->is_admin);

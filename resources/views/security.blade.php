@@ -23,7 +23,7 @@
         <h1>Save your recovery codes</h1>
         <p>Store these in a password manager before continuing. Each works once in place of an authenticator code. They won’t appear again.</p>
         @foreach($codes as $code)<code>{{ $code }}</code>@endforeach
-        <a class="primary" href="/portal">Continue to portal</a>
+        <a class="primary" href="/profile">Continue to profile</a>
     @elseif($step === 'email')
         <h1>Verify your email</h1>
         <p>Open the verification link sent to {{ auth()->user()->email }}. Check your spam folder if it hasn’t arrived.</p>
@@ -31,7 +31,7 @@
         <form action="/email/verification-notification" method="post">@csrf
             <button class="primary">Resend verification link</button>
         </form>
-        <a href="/portal">I’ve verified my email</a>
+        <a href="/profile">I’ve verified my email</a>
     @else
         <h1>{{ $key ? 'Set up your authenticator' : 'Two-step verification' }}</h1>
         @if($key)

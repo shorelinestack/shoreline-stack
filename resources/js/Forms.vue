@@ -1,5 +1,5 @@
 <script setup>
-import {useForm,Link,router} from '@inertiajs/vue3'
+import {useForm,Link} from '@inertiajs/vue3'
 import {ref} from 'vue'
 const props=defineProps(['section','emailAvailable','member','received','requests','reference'])
 const params=new URLSearchParams(location.search)
@@ -21,7 +21,7 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 <template>
 <section class="wrap block bio">
 <template v-if="section==='inbox'">
-<h2>Studio inbox</h2><Link href="/portal">Back to portal</Link>
+<h2>Studio inbox</h2><Link href="/profile">My profile</Link>
 <p v-if="!requests.length">No requests received yet.</p>
 <article v-for="r in requests" :key="r.id" class="my-4">
 <strong>#{{r.id}} · {{r.type}} · {{r.name}}</strong><small>{{dateText(r.created_at)}}</small>
@@ -29,20 +29,7 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 <span v-if="r.platform">{{r.platform}} requested for {{dateText(r.preferred_at)}} local time</span>
 </article>
 </template>
-<template v-else-if="section==='portal'">
-<h2>Welcome, {{member.name}}</h2>
-<small>Account #{{member.id}}</small>
-<div class="actions">
-<Link href="/work">Estimates, projects &amp; invoices →</Link>
-<Link href="/profile">My profile</Link>
-<Link v-if="member.is_admin" href="/admin">Administration →</Link>
-</div>
-<div class="actions"><Link class="btn" href="/contact">New request</Link><Link href="/contact?type=consultation">Request a call</Link><button @click="router.post('/logout')">Sign out</button></div>
-<h3>Your requests</h3>
-<p v-if="!requests.length">Requests you submit while signed in will appear here.</p>
-<article v-for="r in requests" :key="r.id" class="my-4 break-words"><strong class="capitalize">INQ-{{String(r.id).padStart(5,"0")}} · {{r.type}} · {{r.status}}</strong><small>{{dateText(r.created_at)}}</small><p>{{r.message}}</p><p v-if="r.platform">Requested via {{r.platform}} for {{dateText(r.preferred_at)}} local time.</p></article>
-</template>
-<template v-else-if="received"><h2>Request received</h2><strong v-if="reference">Reference {{ reference }}</strong><p v-if="received==='consultation'">Your time is pending confirmation. Please wait for a reply before adding it to your calendar.</p><p v-else>Your project details have been saved for review.</p><Link :href="member?'/portal':'/'">{{member?'Review your requests':'Back to home'}} →</Link></template>
+<template v-else-if="received"><h2>Request received</h2><strong v-if="reference">Reference {{ reference }}</strong><p v-if="received==='consultation'">Your time is pending confirmation. Please wait for a reply before adding it to your calendar.</p><p v-else>Your project details have been saved for review.</p><Link :href="member?'/requests':'/'">{{member?'Review your requests':'Back to home'}} →</Link></template>
 <template v-else>
 <h2>{{contact?(form.type==='consultation'?'Free consultation':'Let’s talk about your project'):signup?'Create an account':'Sign in'}}</h2>
 <p v-if="contact">Email <a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a> or use this form. I aim to reply within 24 hours. You can request a quote or a call without an account.</p>

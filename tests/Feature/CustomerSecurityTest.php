@@ -23,7 +23,7 @@ class CustomerSecurityTest extends TestCase
 
     public function test_policy_is_optional_and_requires_admin_password(): void
     {
-        $this->actingAs(User::factory()->unverified()->create())->get('/portal')->assertOk();
+        $this->actingAs(User::factory()->unverified()->create())->get('/portal')->assertRedirect('/profile');
         $path = '/admin/settings/security';
         $payload = ['require_email'=>true,'require_totp'=>true,'current_password'=>'password'];
         $this->put($path, $payload)->assertForbidden();
@@ -69,7 +69,7 @@ class CustomerSecurityTest extends TestCase
         $codes = $this->get('/security')->assertOk()->viewData('codes');
         $this->assertCount(8,$codes);
         $this->assertStringNotContainsString($codes[0],$factor->recovery_hashes);
-        $this->get('/security')->assertRedirect('/portal');
+        $this->get('/security')->assertRedirect('/profile');
         $this->get('/work')->assertOk();
         $login = ['email'=>$user->email,'password'=>'password'];
         $this->post('/logout');
@@ -77,8 +77,8 @@ class CustomerSecurityTest extends TestCase
         $this->get('/work')->assertRedirect('/security');
         $this->get('/security')->assertDontSee($secret);
         $this->post('/security/code',['code'=>$code])->assertSessionHasErrors('code');
-        $this->post('/security/code',['code'=>$codes[0]])->assertRedirect('/portal');
-        $this->get('/portal')->assertOk();
+        $this->post('/security/code',['code'=>$codes[0]])->assertRedirect('/profile');
+        $this->get('/portal')->assertRedirect('/profile');
         $this->post('/logout');
         $this->post('/login',$login);
         $this->post('/security/code',['code'=>$codes[0]])->assertSessionHasErrors('code');

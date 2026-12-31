@@ -13,7 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/login');
-        $middleware->redirectUsersTo('/portal');
+        $middleware->redirectUsersTo('/profile');
         $middleware->web(append: [\App\Http\Middleware\EnsureActiveAccount::class, \Inertia\Middleware::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

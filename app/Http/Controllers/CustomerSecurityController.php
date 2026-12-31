@@ -39,7 +39,7 @@ final class CustomerSecurityController extends Controller
         $step = CustomerSecurity::pending($request);
         $encryptedCodes = $request->session()->pull('security.codes');
         $codes = $encryptedCodes ? Crypt::decrypt($encryptedCodes) : null;
-        if (!$step && !$codes) return redirect('/portal');
+        if (!$step && !$codes) return redirect('/profile');
         $key = $qr = null;
         if ($step === 'totp' && !DB::table('customer_factors')->where('user_id', $request->user()->id)->exists()) {
             $session = $request->session();
@@ -100,6 +100,6 @@ final class CustomerSecurityController extends Controller
         $session->forget('security');
         $session->put('security.passed', "$id:$revision");
         if ($codes) $session->put('security.codes', Crypt::encrypt($codes));
-        return redirect($codes ? '/security' : '/portal');
+        return redirect($codes ? '/security' : '/profile');
     }
 }

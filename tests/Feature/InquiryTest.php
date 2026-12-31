@@ -93,7 +93,7 @@ class InquiryTest extends TestCase
         $this->get($this->url)->assertInertia(fn (Assert $page) => $page->has('history', 2)
             ->where('history.0.author', $this->admin->name)->where('history.0.body', $note['body'])
             ->where('history.1.type', 'activity')->missing('history.0.request_id'));
-        $this->actingAs($customer)->get('/portal')->assertSee('Need a website')
+        $this->actingAs($customer)->get('/requests')->assertSee('Need a website')
             ->assertDontSee('Staff eyes only')->assertDontSee('Original private note');
     }
 
