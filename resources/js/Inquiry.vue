@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
 import { ArrowLeft, CalendarClock, FilePlus2, History, LockKeyhole, Mail, Send, UserPlus } from 'lucide-vue-next'
 
-const props = defineProps(['inquiry', 'accounts', 'statuses', 'history', 'simulatedMail', 'mailpit', 'notice'])
+const props = defineProps(['inquiry', 'hasEstimate', 'projectTitle', 'accounts', 'statuses', 'history', 'simulatedMail', 'mailpit', 'notice'])
 const endpoint = computed(() => '/admin/inquiries/' + props.inquiry.id)
 const number = computed(() => 'INQ-' + String(props.inquiry.id).padStart(5, '0'))
 const label = value => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('_', ' ')
@@ -65,10 +65,16 @@ function reuse(entry) {
     <Link class="row back" href="/admin?view=inquiries"><ArrowLeft :size="16"/> All inquiries</Link>
     <div class="row spread title">
       <div class="row"><h1>{{ number }}</h1><span class="pill">{{ label(inquiry.status) }}</span></div>
-      <Link v-if="assigned?.is_active && !settings.isDirty" class="btn small"
-            :href="'/work?customer=' + assigned.id + '&inquiry=' + inquiry.id">
-        <FilePlus2 :size="17"/> Create estimate
-      </Link>
+      <div v-if="assigned?.is_active && !settings.isDirty" class="row">
+        <template v-if="inquiry.project_id">
+          <Link class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+inquiry.project_id+'&inquiry='+inquiry.id">View project · {{projectTitle}}</Link>
+          <Link v-if="!hasEstimate" class="btn small" :href="'/work/estimates/create?customer='+assigned.id+'&inquiry='+inquiry.id">Add estimate</Link>
+        </template>
+        <template v-else>
+          <Link class="btn small" :href="'/work/projects/create?customer='+assigned.id+'&inquiry='+inquiry.id"><FilePlus2 :size="17"/> New project</Link>
+          <Link class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
+        </template>
+      </div>
     </div>
     <div class="columns">
       <section class="card request">
@@ -101,7 +107,7 @@ function reuse(entry) {
             </select>
           </label>
           <small v-if="!settings.user_id && match">An account exists for {{ match.email }}. Select it above to link this inquiry.</small>
-          <small v-else-if="!settings.user_id">Link a customer to start an estimate.</small>
+          <small v-else-if="!settings.user_id">Link a customer to choose a project.</small>
           <small v-else-if="!settings.isDirty && assigned">{{ assigned.name }} · {{ assigned.email }}</small>
           <small v-for="error in {...settings.errors, ...customer.errors}" :key="error" role="alert">{{ error }}</small>
           <button class="btn small" :disabled="busy">Save changes</button>

@@ -75,10 +75,13 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await admin.getByLabel('Internal note').fill('Private scheduling note')
   await click(admin,'Save note')
   await expect(admin.getByText('Private scheduling note',{exact:true}).first()).toBeVisible()
-  await admin.getByRole('link',{name:/Create estimate/}).click()
+  await admin.getByRole('link',{name:'New project',exact:true}).click()
+  await expect(admin.getByTestId('estimate-form')).toHaveCount(0)
+  await admin.getByLabel('Add estimate after creating the project').check()
   await fill(admin.getByTestId('new-project'), {title:'Warehouse site'})
   await click(admin,'Create project')
   await expect(admin.getByText('Project created.')).toBeVisible()
+  await expect(admin.getByTestId('new-project')).toHaveCount(0)
   await expect(admin.locator('select[name=project_id] option:checked')).toContainText('Warehouse site')
   await fill(admin.getByTestId('estimate-form'),{
     title:'Catalog import', scope:'Accept a CSV upload', amount:'500.00',
@@ -222,7 +225,7 @@ test('admin adds a customer and their first project inside the workspace', async
   await page.getByLabel('Password',{exact:true}).fill('OnlyForBrowserTests!')
   await page.getByRole('button',{name:'Sign in'}).click()
   await expect(page).toHaveURL(/\/profile$/)
-  await page.goto('/work')
+  await page.goto('/work/projects/create')
   await page.getByRole('button',{name:'New Customer'}).click()
   const form=page.locator('#new-customer')
   await form.getByLabel('Name',{exact:true}).fill('Taylor Demo')
@@ -236,7 +239,7 @@ test('admin adds a customer and their first project inside the workspace', async
   await expect(page.locator('select[name=customer] option:checked')).toContainText('Taylor Demo')
   await expect(form).toHaveCount(0)
   await expect(page.getByTestId('project-links').locator('[name=preview_url]')).toHaveValue('https://preview.example.test/taylor')
-  await expect(page.locator('select[name=project_id] option:checked')).toContainText('Taylor storefront')
+  await expect(page.getByTestId('estimate-form')).toHaveCount(0)
   await expect(page.locator('select[name=project] option:checked')).toContainText('Taylor storefront')
 })
 

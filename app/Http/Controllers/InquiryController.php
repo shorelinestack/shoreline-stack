@@ -24,6 +24,8 @@ class InquiryController extends Controller
 
         return Inertia::render('Inquiry', [
             'inquiry' => $inquiry,
+            'projectTitle' => $inquiry->project_id ? DB::table('projects')->where('id',$inquiry->project_id)->where('user_id',$inquiry->user_id)->value('title') : null,
+            'hasEstimate' => DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending','accepted'])->exists(),
             'accounts' => User::where('is_admin', false)->with('organization:id,owner_id,name')
                 ->orderBy('name')->get(['id', 'name', 'email', 'is_active']),
             'history' => DB::table('inquiry_history as h')->leftJoin('users as u', 'u.id', '=', 'h.author_id')

@@ -33,11 +33,28 @@ class WorkController extends Controller
             if ($request->filled('inquiry')) {
                 abort_unless($customer, 404);
                 $inquiry = DB::table('inquiries')->where('user_id', $customer->id)
-                    ->where('id', $request->integer('inquiry'))->first(['id', 'type', 'message']);
+                    ->where('id', $request->integer('inquiry'))->first(['id', 'type', 'message', 'project_id']);
                 abort_unless($inquiry, 404);
             }
         }
 
+        if ($request->routeIs('projects.create', 'projects.link', 'estimates.create')) {
+            $link = $request->routeIs('projects.link');
+            abort_if($link && !$inquiry, 404);
+            if ($inquiry && $inquiry->project_id && !$request->routeIs('estimates.create')) {
+                return redirect('/admin/inquiries/'.$inquiry->id);
+            }
+            return Inertia::render('WorkCreate', [
+                'mode' => $link ? 'link' : ($request->routeIs('projects.create') ? 'project' : 'estimate'),
+                'customer' => $customer,
+                'customers' => $inquiry ? [] : $customers->where('is_active', true)->values(),
+                'inquiry' => $inquiry,
+                'projects' => $customer?->projects()->where('status','!=','cancelled')->orderBy('title')->get(['id','title']) ?? [],
+                'catalog' => $request->routeIs('estimates.create') ? DB::table('service_catalog')->where('active',true)
+                    ->orderBy('name')->get(['id','code','name','unit','rate_cents','tax_note']) : [],
+                'notice' => session('work_notice'),
+            ])->toResponse($request);
+        }
         $projects = $customer ? $customer->projects()
                 ->with(['updates', 'payments'])->latest('id')->get() : collect();
         $ids = $projects->pluck('id');
@@ -54,6 +71,9 @@ class WorkController extends Controller
 
         $page = Inertia::render('Work', [
             'isAdmin' => $admin,
+            'projectInquiries' => $admin && $customer ? DB::table('inquiries')->where('user_id',$customer->id)
+                ->whereIn('project_id',$ids)->latest('id')->get(['id','project_id','type','message','status'])
+                ->groupBy('project_id') : [],
             'stripeSandbox' => $admin && app(\App\Services\StripeSandbox::class)->enabled(),
             'catalog' => $admin ? DB::table('service_catalog')->where('active', true)->orderBy('name')
                 ->get(['id', 'code', 'name', 'unit', 'rate_cents', 'tax_note']) : [],
@@ -116,21 +136,33 @@ class WorkController extends Controller
         return $this->customerPage($project->user_id, 'Project details saved.');
     }
 
+    public function linkProject(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['user_id'=>'required|integer|min:1','project_id'=>'required|integer|min:1','inquiry'=>'required|integer|min:1']);
+        $project = $this->workflow->attachProject($data['inquiry'], $data);
+        return $this->afterProject($request, $project, 'Project linked.');
+    }
+
+    private function afterProject(Request $request, Project $project, string $notice): RedirectResponse
+    {
+        return to_route($request->boolean('add_estimate') ? 'estimates.create' : 'work', [
+            'customer'=>$project->user_id, 'project'=>$project->id, 'inquiry'=>$request->input('inquiry'),
+        ])->with('work_notice', $notice);
+    }
+
     public function createProject(Request $request): RedirectResponse
     {
-        $inquiry = $request->input('inquiry');
-        if ($inquiry !== null) {
-            $request->validate(['inquiry' => 'integer|min:1', 'user_id' => 'required|integer|min:1']);
-            abort_unless(DB::table('inquiries')->where('id', $inquiry)->where('user_id', $request->integer('user_id'))->exists(), 404);
-        }
-        $project = $this->workflow->createProject($request->validate([
+        $request->validate(['inquiry'=>'nullable|integer|min:1']);
+        $data = $request->validate([
             'user_id' => 'required|integer|min:1',
             'title' => 'required|string|max:160',
             'request_id' => 'required|uuid',
-        ]));
+        ]);
+        $project = $request->filled('inquiry')
+            ? $this->workflow->attachProject($request->integer('inquiry'), $data)
+            : $this->workflow->createProject($data);
 
-        return to_route('work', ['customer' => $project->user_id, 'project' => $project->id, 'inquiry' => $inquiry])
-            ->with('work_notice', 'Project created.');
+        return $this->afterProject($request, $project, 'Project created.');
     }
 
     public function sendEstimate(Request $request): RedirectResponse

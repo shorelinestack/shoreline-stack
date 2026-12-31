@@ -30,7 +30,7 @@ class AppServiceProvider extends ServiceProvider
         });
         \Inertia\Inertia::share('studio', function () {
             $user = request()->user();
-            if (!$user?->is_admin || !request()->is('admin', 'admin/*', 'work', 'profile', 'requests', 'requests/create')) {
+            if (!$user?->is_admin || !request()->is('admin', 'admin/*', 'work', 'work/projects/create', 'work/projects/link', 'work/estimates/create', 'profile', 'requests', 'requests/create')) {
                 return null;
             }
             return [

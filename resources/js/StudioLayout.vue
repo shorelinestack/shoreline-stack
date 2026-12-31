@@ -23,6 +23,8 @@ const active = computed(()=>{
   for (const section of ['inquiries','customers']) {
     if(url.pathname.startsWith('/admin/'+section+'/')) return '/admin?view='+section
   }
+  if(url.pathname.startsWith('/work/projects/')) return '/admin/projects'
+  if(url.pathname==='/work/estimates/create') return '/admin/estimates'
   if(url.pathname==='/work') return url.searchParams.has('inquiry')?'/admin/estimates':'/admin/projects'
   if(url.pathname==='/admin' && url.searchParams.has('view')) return '/admin?view='+url.searchParams.get('view')
   return url.pathname

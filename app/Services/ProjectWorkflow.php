@@ -26,6 +26,29 @@ final class ProjectWorkflow
         });
     }
 
+    public function attachProject(int $id, array $data): Project
+    {
+        return DB::transaction(function () use ($id, $data) {
+            $customer = User::where('is_active', true)->where('is_admin', false)->lockForUpdate()->findOrFail($data['user_id']);
+            $row = DB::table('inquiries')->where('user_id', $customer->id)->lockForUpdate()->find($id);
+            abort_unless($row, 404);
+            if ($row->project_id) {
+                throw ValidationException::withMessages(['project_id' => 'This inquiry already has a project. Reopen the inquiry to continue.']);
+            }
+            if (isset($data['project_id'])) {
+                $project = $customer->projects()->where('status', '!=', 'cancelled')->lockForUpdate()->find($data['project_id']);
+                if (!$project) {
+                    throw ValidationException::withMessages(['project_id' => 'Choose an available project for this customer.']);
+                }
+            } else {
+                $project = $this->createProject($data);
+            }
+            DB::table('inquiries')->where('id', $id)->update(['project_id'=>$project->id, 'updated_at'=>now()]);
+            InquiryHistory::append($id, ['type'=>'activity', 'body'=>"Linked project #{$project->id}."]);
+            return $project;
+        });
+    }
+
     public function sendEstimate(array $data): Estimate
     {
         $data = $this->withCents($data);
@@ -51,8 +74,7 @@ final class ProjectWorkflow
                 }
             }
 
-            $prior = isset($inquiry) ? Estimate::where('inquiry_id', $inquiry->id)
-                ->where('user_id', $customer->id)->latest('id')->value('project_id') : null;
+            $prior = $inquiry->project_id ?? null;
             if ($prior && isset($data['project_id']) && $prior != $data['project_id']) {
                 throw ValidationException::withMessages(['project_id' => 'This inquiry already belongs to another project.']);
             }
@@ -68,6 +90,9 @@ final class ProjectWorkflow
             $data['project_id'] = $project->id;
             $data['lines'] = ServiceLines::snapshot($data['lines']);
             $estimate = Estimate::create($data);
+            if (isset($inquiry) && !$prior) {
+                DB::table('inquiries')->where('id', $inquiry->id)->update(['project_id'=>$project->id]);
+            }
             $this->advanceInquiry($estimate, 'estimate_sent');
             event(new WorkChanged('estimate_sent', $customer->id, $estimate->id));
 

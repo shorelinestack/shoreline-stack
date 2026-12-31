@@ -35,7 +35,7 @@ const label = value => value.replaceAll('_',' ')
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h1>{{customers?'Customers':filters.view?'Inquiries':'Dashboard'}}</h1>
       <button v-if="customers" class="btn small" @click="creating=!creating" :aria-expanded="creating">{{ creating ? 'Cancel' : '+ New customer' }}</button>
-      <Link v-else class="btn small" href="/work">New estimate <ArrowRight :size="16" /></Link>
+      <Link v-else class="btn small" href="/work/projects/create">New project <ArrowRight :size="16" /></Link>
     </div>
     <div class="metrics" v-if="!filters.view">
       <Link v-for="[key, label, icon, url] in metrics" :key="key" :href="url">

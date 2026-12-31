@@ -9,7 +9,7 @@ import ProjectCollaboration from './ProjectCollaboration.vue'
 import ServiceLines from './ServiceLines.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
 
-const props = defineProps(['stripeSandbox','isAdmin', 'customers', 'customer', 'inquiry', 'estimates', 'projects', 'statuses', 'notice', 'catalog', 'drafts', 'warrantyInvoices'])
+const props = defineProps(['projectInquiries','stripeSandbox','isAdmin', 'customers', 'customer', 'inquiry', 'estimates', 'projects', 'statuses', 'notice', 'catalog', 'drafts', 'warrantyInvoices'])
 const page = usePage()
 const views = {estimates:'Estimates', projects:'Projects', invoices:'Invoices'}
 const view = computed(() => {
@@ -27,28 +27,9 @@ const openEstimates = computed(() => props.estimates.filter(e => e.status === 'p
 const history = computed(() => props.estimates.filter(e => e.project_id === project.value?.id && e.status !== 'pending'))
 const accepted = computed(() => history.value.filter(e => e.status === 'accepted'))
 const target = computed(() => accepted.value.map(e => e.due_date).sort().at(-1))
-const addingCustomer = ref(false)
-const nameInput = ref(null)
-const personForm = useForm({name:'', email:'', phone:'', title:'', start_date:'', production_url:'', preview_url:'', return_to:'work'})
-function toggleCustomer() {
-  addingCustomer.value = !addingCustomer.value
-  personForm.reset()
-  personForm.clearErrors()
-  if (addingCustomer.value) nextTick(() => nameInput.value?.focus())
-}
-function createCustomer() {
-  // Remount on success so project, inquiry and invoice forms belong to the new customer.
-  personForm.post('/admin/customers', {
-    preserveState: 'errors',
-    preserveScroll: true,
-    onSuccess: () => nextTick(() => document.querySelector(personForm.title ? '[data-testid="estimate-form"] input[name=title]' : '[data-testid="new-project"] input')?.focus()),
-  })
-}
-const newProject = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id ?? null, title:'', request_id:crypto.randomUUID()})
 const projectName = id => props.projects.find(p => p.id === id)?.title
 function chooseProject(id) {
   selected.value = id
-  if (!estimate.isDirty) estimate.defaults('project_id', id).reset('project_id')
 }
 const total = list => list.reduce((sum, entry) => sum + Number(entry.amount_cents), 0)
 const invoices = computed(() => project.value?.payments ?? [])
@@ -56,11 +37,6 @@ const recorded = computed(() => (props.warrantyInvoices ?? []).filter(item => it
 const outstanding = computed(() => total(invoices.value.filter(item => !item.paid_at)))
 const unbilled = computed(() => total(accepted.value) - total(invoices.value) + invoices.value.reduce((sum,i)=>sum+Number(i.tax_cents ?? 0),0))
 const customerLink = id => router.get('/work', id ? { customer: id } : {})
-const estimate = useForm({
-  project_id: props.inquiry ? null : project.value?.id ?? null,
-  user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: '', scope: '',
-  terms: '', due_date: '', amount: '', lines: [], request_id: crypto.randomUUID()
-})
 // Keep separate drafts so switching projects never transfers an invoice or message.
 const localForms = new Map()
 const draft = computed(() => {
@@ -177,19 +153,11 @@ function requireTaxReview(event) {
 function submit(form, path) {
   form.post('/work/' + path, {
     preserveScroll: true,
-    onSuccess: page => {
+    onSuccess: () => {
       const status = form.status
       form.reset()
       form.request_id = crypto.randomUUID()
       if (status) form.status = status
-      if (form === estimate || form === newProject) {
-        const id = Number(new URL(page.url,location.origin).searchParams.get('project')) || props.projects[0]?.id
-        selected.value = id
-        if (form === estimate || !estimate.isDirty) {
-          estimate.defaults({project_id:id, inquiry_id:form === estimate ? null : props.inquiry?.id ?? null, request_id:crypto.randomUUID()})
-          estimate.reset()
-        }
-      }
     },
   })
 }
@@ -205,39 +173,18 @@ function submit(form, path) {
       </div>
       <div v-if="isAdmin" class="customer-picker">
       <label class="picker">Customer
-        <select name="customer" :disabled="personForm.processing" :value="customer?.id ?? ''" @change="customerLink($event.target.value)">
+        <select name="customer" :value="customer?.id ?? ''" @change="customerLink($event.target.value)">
           <option value="">Choose a customer</option>
           <option v-for="person in customers" :key="person.id" :value="person.id">
             {{ person.name }} · {{ person.email }}{{ person.is_active ? '' : ' (inactive)' }}
           </option>
         </select>
       </label>
-      <button type="button" class="btn small secondary" :disabled="personForm.processing" :aria-expanded="addingCustomer" aria-controls="new-customer" @click="toggleCustomer">{{addingCustomer ? 'Cancel' : 'New Customer'}}</button>
+      <Link class="btn small secondary" :href="'/work/projects/create'+(customer?'?customer='+customer.id:'')">New project</Link>
+      <Link v-if="project && project.status!=='cancelled'" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&project='+project.id+(inquiry?.project_id===project.id?'&inquiry='+inquiry.id:'')">Add estimate</Link>
       </div>
       <Link v-else class="btn small" href="/requests/create">Request new work <ArrowUpRight :size="16" /></Link>
     </div>
-    <form v-if="isAdmin && addingCustomer" id="new-customer" class="placeholder grid gap-4" @submit.prevent="createCustomer">
-      <h2>New customer</h2>
-      <div class="grid sm:grid-cols-3 gap-4">
-        <label>Name<input ref="nameInput" v-model.trim="personForm.name" required maxlength="100"></label>
-        <label>Email<input v-model.trim="personForm.email" type="email" required maxlength="254"></label>
-        <label>Phone (optional)<input v-model.trim="personForm.phone" type="tel" maxlength="40"></label>
-      </div>
-      <fieldset class="grid gap-3">
-        <legend class="font-semibold mb-2">First project (optional)</legend>
-        <div class="grid sm:grid-cols-2 gap-4">
-          <label>Project name<input v-model.trim="personForm.title" maxlength="160" placeholder="e.g. Website redesign" :required="!!(personForm.start_date || personForm.production_url || personForm.preview_url)"></label>
-          <label>Start date<input type="date" v-model="personForm.start_date"></label>
-          <label>Production URL<input type="url" v-model.trim="personForm.production_url" placeholder="https://" maxlength="2048"></label>
-          <label>Preview URL<input type="url" v-model.trim="personForm.preview_url" placeholder="https://" maxlength="2048"></label>
-        </div>
-        <small>Customers can see these details. Leave any unknown dates or links blank.</small>
-      </fieldset>
-      <small>No email is sent. The customer can set a password using Forgot password.</small>
-      <small v-if="customer">Creating a customer switches workspaces and clears unsaved forms for {{customer.name}}.</small>
-      <div v-for="(message, field) in personForm.errors" :key="field" role="alert">{{message}}</div>
-      <button class="btn small justify-self-start" :disabled="personForm.processing">{{personForm.title ? 'Create customer and project' : 'Create customer'}}</button>
-    </form>
     <p v-if="notice" role="status"><Check :size="18" />{{ notice }}</p>
     <div v-for="message in decision.errors" role="alert">{{ message }}</div>
     <div v-if="isAdmin && !customer" class="empty">
@@ -256,13 +203,8 @@ function submit(form, path) {
             </select>
           </label>
         </div>
-        <form v-if="isAdmin && customer.is_active" class="row" data-testid="new-project" @submit.prevent="submit(newProject,'projects')">
-          <label class="grow">New project name<input name="title" v-model.trim="newProject.title" maxlength="160" placeholder="e.g. Customer portal" required></label>
-          <button class="btn small" :disabled="newProject.processing || !newProject.title">Create project</button>
-          <div v-for="message in newProject.errors" role="alert">{{ message }}</div>
-        </form>
       </section>
-      <div v-if="!view || view==='estimates'" class="layout" :class="{ single: !isAdmin }">
+      <div v-if="!view || view==='estimates'" class="layout single">
         <section>
           <h2><FileText />{{ isAdmin ? 'Awaiting a decision' : 'Estimates for review' }}</h2>
           <p v-if="!openEstimates.length" class="placeholder">No estimates awaiting review.</p>
@@ -290,31 +232,6 @@ function submit(form, path) {
             </div>
           </details>
         </section>
-        <form v-if="isAdmin && customer?.is_active" data-testid="estimate-form" @submit.prevent="submit(estimate, 'estimates')">
-          <h2>New estimate</h2>
-          <label>Project for this estimate
-            <select name="project_id" v-model="estimate.project_id">
-              <option :value="null">{{inquiry ? 'Use inquiry project or create one' : 'Create project from estimate title'}}</option>
-              <option v-for="item in projects.filter(p=>p.status !== 'cancelled')" :key="item.id" :value="item.id">#{{item.id}} · {{item.title}}</option>
-            </select>
-          </label>
-          <small v-if="estimate.project_id">Approval adds this amount to the existing project budget.</small>
-          <div v-if="inquiry" class="placeholder">
-            <strong>Request #{{ inquiry.id }} · {{ inquiry.type }}</strong>
-            <p class="copy">{{ inquiry.message }}</p>
-          </div>
-          <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
-          <label>Scope of work<textarea name="scope" v-model="estimate.scope" maxlength="4000" rows="3" required></textarea></label>
-          <ServiceLines :catalog="catalog" :form="estimate" />
-          <div class="pair">
-            <label>Amount (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
-            <label>Estimated completion<input name="due_date" v-model="estimate.due_date" type="date" required></label>
-          </div>
-          <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
-          <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
-          <button class="btn" :disabled="estimate.processing">Send estimate</button>
-        </form>
-        <p v-else-if="isAdmin">This customer account is inactive.</p>
       </div>
       <section v-if="view!=='estimates'" class="projects">
         <p v-if="!project" class="placeholder">No projects yet.</p>
@@ -340,6 +257,13 @@ function submit(form, path) {
               <button class="btn small" :disabled="draft.details.processing">Save project details</button>
             </form>
           </details>
+          <section v-if="isAdmin && projectInquiries?.[project.id]?.length" class="my-6">
+            <h3>Linked inquiries ({{projectInquiries[project.id].length}})</h3>
+            <Link v-for="item in projectInquiries[project.id]" :key="item.id" :href="'/admin/inquiries/'+item.id" class="grid py-3 border-b">
+              <strong>INQ-{{String(item.id).padStart(5,'0')}} · {{statusText(item.type)}} · {{statusText(item.status)}}</strong>
+              <span class="truncate">{{item.message}}</span>
+            </Link>
+          </section>
           <SensitiveData v-if="isAdmin" :key="'private-'+project.id" :project-id="project.id" />
           <ProjectCollaboration :key="'collab-'+project.id" :project="project" :is-admin="isAdmin" :can-edit="!!customer.is_active" />
           </template>

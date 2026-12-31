@@ -56,7 +56,9 @@ const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters
           <option :value="true">{{ {estimates:'Pending',projects:'Active',invoices:'Unpaid'}[section] }}</option>
         </select>
         <button class="btn small">Search</button>
-        <Link href="/work" class="ml-auto">{{section==='projects'?'Create project →':'Open workspace →'}}</Link>
+        <Link v-if="section==='projects'" href="/work/projects/create" class="ml-auto">New project →</Link>
+        <Link v-else-if="section==='estimates'" href="/work/estimates/create" class="ml-auto">Add estimate →</Link>
+        <Link v-else href="/work" class="ml-auto">Open workspace →</Link>
       </form>
       <p v-if="filters.drafts">Private drafts · Amounts are before tax. Select a draft to review it.</p>
       <div v-if="credits" class="panel">

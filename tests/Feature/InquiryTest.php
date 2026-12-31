@@ -32,6 +32,32 @@ class InquiryTest extends TestCase
         $this->url = '/admin/inquiries/'.$this->id;
     }
 
+    public function test_multiple_inquiries_share_one_project_without_creating_estimates(): void
+    {
+        $owner = User::factory()->create();
+        DB::table('inquiries')->where('id', $this->id)->update(['user_id'=>$owner->id]);
+        $second = DB::table('inquiries')->insertGetId([
+            'user_id'=>$owner->id, 'name'=>$owner->name, 'email'=>$owner->email,
+            'type'=>'quote', 'message'=>'Add a gallery', 'created_at'=>now(), 'updated_at'=>now(),
+        ]);
+        $this->actingAs($this->admin)->post('/work/projects', [
+            'user_id'=>$owner->id, 'inquiry'=>$this->id, 'title'=>'Website', 'request_id'=>(string) Str::uuid(),
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $project = $owner->projects()->sole();
+        $link = ['user_id'=>$owner->id, 'project_id'=>$project->id, 'inquiry'=>$second];
+        $this->post('/work/projects/link', $link)->assertSessionHasNoErrors()->assertRedirect();
+        $this->post('/work/projects/link', $link)->assertSessionHasErrors('project_id');
+        $this->assertSame(2, DB::table('inquiries')->where('project_id', $project->id)->count());
+        $this->assertDatabaseCount('projects', 1);
+        $this->assertDatabaseCount('estimates', 0);
+        $this->get('/work?customer='.$owner->id)->assertInertia(fn (Assert $page) =>
+            $page->has('projectInquiries.'.$project->id, 2));
+        $other = User::factory()->create();
+        DB::table('inquiries')->where('id', $second)->update(['user_id'=>$other->id, 'project_id'=>null]);
+        $this->post('/work/projects/link', ['user_id'=>$other->id] + $link)->assertSessionHasErrors('project_id');
+        $this->actingAs($owner)->post('/work/projects/link', $link)->assertForbidden();
+    }
+
     public function test_contact_and_email_use_the_same_reference_without_padding_the_record_count(): void
     {
         Notification::fake();

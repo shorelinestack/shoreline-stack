@@ -221,7 +221,7 @@ class AdminController extends Controller
         }
 
         if ($workspace) {
-            return to_route('work', ['customer' => $user->id, 'project' => $project?->id])
+            return to_route($project && $request->boolean('add_estimate') ? 'estimates.create' : 'work', ['customer' => $user->id, 'project' => $project?->id])
                 ->with('work_notice', $project ? 'Customer and project created. Ask the customer to use Forgot password to set a password.' : $notice);
         }
 
@@ -240,8 +240,8 @@ class AdminController extends Controller
             $inquiry = DB::table('inquiries')->where('id', $id)->lockForUpdate()->first();
             abort_if(!$inquiry, 404);
             if (array_key_exists('user_id', $fields) && (int) $fields['user_id'] !== (int) $inquiry->user_id) {
-                if (DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending', 'accepted'])->exists()) {
-                    throw ValidationException::withMessages(['user_id' => 'An open or accepted estimate links this inquiry to its customer.']);
+                if ($inquiry->project_id || DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending', 'accepted'])->exists()) {
+                    throw ValidationException::withMessages(['user_id' => 'A project or estimate links this inquiry to its customer.']);
                 }
                 if ($fields['user_id'] !== null && !User::whereKey($fields['user_id'])->where('is_active', true)->exists()) {
                     throw ValidationException::withMessages(['user_id' => 'Choose an active customer.']);
