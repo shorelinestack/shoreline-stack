@@ -2,7 +2,7 @@
 import RecordTable from './RecordTable.vue'
 import { computed, ref } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { ArrowRight, BriefcaseBusiness, FileText, Inbox, ReceiptText, Search } from 'lucide-vue-next'
+import { ArrowRight, BriefcaseBusiness, FileText, Inbox, ReceiptText, RotateCcw, Search } from 'lucide-vue-next'
 
 const props = defineProps(['accounts', 'counts', 'filters', 'notice', 'records', 'statuses'])
 const customers = computed(() => props.filters.view === 'customers')
@@ -16,6 +16,10 @@ const money = cents => (cents/100).toLocaleString('en-US',{style:'currency',curr
 const search = ref(props.filters.q ?? '')
 const status = ref(props.filters.status ?? '')
 const type = ref(props.filters.type ?? '')
+function resetFilters() {
+  search.value = status.value = type.value = ''
+  router.get('/admin', props.filters.view ? {view: props.filters.view} : {})
+}
 function filter() {
   router.get('/admin', {
     view: customers.value ? 'customers' : 'inquiries',
@@ -81,11 +85,14 @@ const rows=computed(()=>props.records.data.map(r=>({
             <option value="">Inbox · all active and closed</option>
             <option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option>
           </select>
-          <button class="btn small" aria-label="Search records"><Search :size="16" /></button>
+          <div class="flex gap-2">
+            <button class="btn small" aria-label="Search records"><Search :size="16" /></button>
+            <button type="button" class="btn small secondary" aria-label="Reset filters" title="Reset filters" @click="resetFilters"><RotateCcw :size="16" /></button>
+          </div>
         </form>
         <RecordTable v-if="records.data.length" :title="customers?'Customers':'Inquiries'"
           :columns="customers?['Customer','Email','Status']:['Inquiry','Customer','Received','Status']" :rows="rows"/>
-        <p v-if="!records.data.length">No matches. <Link :href="customers ? '/admin?view=customers' : '/admin'">Reset filters</Link></p>
+        <p v-if="!records.data.length">No matches. <button type="button" @click="resetFilters">Clear all filters</button></p>
         <div class="flex gap-3 my-3">
           <Link v-if="records.prev_page_url" :href="records.prev_page_url">← Previous</Link>
           <Link v-if="records.next_page_url" :href="records.next_page_url">Next →</Link>

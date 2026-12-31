@@ -32,6 +32,19 @@ class InquiryTest extends TestCase
         $this->url = '/admin/inquiries/'.$this->id;
     }
 
+    public function test_employee_assignment_is_separate_from_customer_and_restricted_to_active_admins(): void
+    {
+        $customer = User::factory()->create();
+        $inactive = User::factory()->create(['is_admin'=>true, 'is_active'=>false]);
+        $this->actingAs($this->admin);
+        foreach ([$customer, $inactive] as $invalid) {
+            $this->patch($this->url, ['employee_id'=>$invalid->id, 'status'=>'new'])->assertSessionHasErrors('employee_id');
+        }
+        $this->patch($this->url, ['employee_id'=>$this->admin->id, 'status'=>'contacted'])->assertRedirect();
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'user_id'=>null,'employee_id'=>$this->admin->id,'status'=>'contacted']);
+        $this->assertStringContainsString('Employee changed from unassigned to '.$this->admin->name, DB::table('inquiry_history')->where('inquiry_id',$this->id)->value('body'));
+    }
+
     public function test_multiple_inquiries_share_one_project_without_creating_estimates(): void
     {
         $owner = User::factory()->create();

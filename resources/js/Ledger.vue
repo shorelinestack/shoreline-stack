@@ -20,6 +20,7 @@ function recordRow(r) {
   else if(props.section!=='projects'){
     const ref='SS-'+(r.status==='no_charge'?'NC':'INV')+'-'+String(r.id).padStart(6,'0')
     href+='&tab=invoices'+(r.status==='draft'?'&draft='+r.id:'&detail='+ref)
+    if(props.section==='payments') href+='&from=payments'
     note=(r.status==='draft'?'Draft #'+r.id:ref)+' · '+r.label
     if(r.estimate_id) note+=' · Estimate #'+r.estimate_id
     if(Number(r.warranty_cents)||Number(r.credit_cents)) note+=' · Service value '+money.format(r.gross_cents/100)+' · Covered '+money.format((Number(r.warranty_cents)+Number(r.credit_cents))/100)

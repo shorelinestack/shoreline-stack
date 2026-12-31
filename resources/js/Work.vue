@@ -12,7 +12,7 @@ import ServiceBreakdown from './ServiceBreakdown.vue'
 
 const props = defineProps(['projectInquiries','stripeSandbox','isAdmin', 'customers', 'customer', 'inquiry', 'estimates', 'projects', 'statuses', 'notice', 'catalog', 'drafts', 'warrantyInvoices'])
 const page = usePage()
-const views = {estimates:'Estimates', projects:'Projects', invoices:'Invoices'}
+const views = {dashboard:'Dashboard',payments:'Payments',estimates:'Estimates', projects:'Projects', invoices:'Invoices'}
 const view = computed(() => {
   const tab = new URL(page.url, location.origin).searchParams.get('view')
   return !props.isAdmin && Object.hasOwn(views, tab) ? tab : null
@@ -27,12 +27,29 @@ const listing = computed(()=>!focused.value)
 const params = computed(()=>new URL(page.url,location.origin).searchParams)
 const detail = computed(()=>params.value.get('detail'))
 const section = computed(()=>focused.value ? active.value : view.value || 'projects')
-const listUrl = computed(()=>'/work?view='+section.value+(params.value.has('within')?'&project='+project.value.id:'')+(props.isAdmin?'&customer='+props.customer.id:''))
+const source = computed(()=>params.value.get('from')==='payments'?'payments':section.value)
+const listUrl = computed(()=>props.isAdmin?'/admin/'+source.value:'/work?view='+source.value+(params.value.has('within')?'&project='+project.value.id:''))
+const projectUrl = computed(()=>'/work?project='+project.value?.id+(props.isAdmin?'&customer='+props.customer?.id:''))
+const estimateUrl = id=>projectUrl.value+'&view=estimates&tab=estimates&detail=estimate-'+id
+const summary = computed(()=>{
+  const payments=props.projects.flatMap(p=>p.payments)
+  return [
+    ['projects','Active projects',props.projects.filter(p=>!['completed','cancelled'].includes(p.status)).length],
+    ['estimates','Estimates to review',props.estimates.filter(e=>e.status==='pending').length],
+    ['invoices','Balance due',money(total(payments.filter(p=>!p.paid_at)))],
+    ['payments','Paid to date',money(total(payments.filter(p=>p.paid_at)))]
+  ]
+})
 const recordRows = computed(()=>{
   const rows = []
   for (const p of props.projects) {
     const base = '/work?view='+section.value+'&project='+p.id+(props.isAdmin?'&customer='+props.customer.id:'')+(focused.value?'&within=1':'')+'&detail='
-    if (section.value==='projects') {
+    if(section.value==='payments') {
+      for(const i of p.payments.filter(i=>i.paid_at)) {
+        const ref=reference('INV',i.id)
+        rows.push({href:'/work?view=invoices&project='+p.id+'&from=payments&detail='+ref,note:i.label,cells:[ref,p.title,'Paid',date(i.paid_at),money(i.amount_cents)],sort:i.paid_at})
+      }
+    } else if (section.value==='projects') {
       rows.push({href:'/work?project='+p.id+(props.isAdmin?'&customer='+props.customer.id:''),cells:[p.title,statusText(p.status),p.start_date?date(p.start_date):'—',money(total(p.payments.filter(i=>!i.paid_at)))]})
     } else if(section.value==='estimates') {
       for(const e of props.estimates.filter(e=>e.project_id===p.id))
@@ -47,7 +64,7 @@ const recordRows = computed(()=>{
   }
   return rows.sort((a,b)=>String(b.sort).localeCompare(String(a.sort)))
 })
-const columns = {projects:['Project','Status','Start date','Unpaid'],estimates:['Estimate','Project','Status','Target','Before tax'],invoices:['Invoice','Project','Status','Issued','Total']}
+const columns = {payments:['Receipt','Project','Status','Paid on','Amount'],projects:['Project','Status','Start date','Unpaid'],estimates:['Estimate','Project','Status','Target','Before tax'],invoices:['Invoice','Project','Status','Issued','Total']}
 const showTable = computed(()=>listing.value || (!props.isAdmin && ['estimates','invoices'].includes(active.value) && !detail.value))
 const matches = (key)=>!detail.value || detail.value===key
 const shownHistory = computed(()=>history.value.filter(e=>matches('estimate-'+e.id)))
@@ -330,10 +347,19 @@ function submit(form, path) {
           <button v-if="isAdmin || key!=='inquiries'" type="button" :aria-current="tab===key?'page':undefined" @click="tab=key">{{label}}</button>
         </template>
       </nav>
-      <RecordTable v-if="showTable" :title="views[section]" :columns="columns[section]" :rows="recordRows" />
-      <p v-else-if="detail && !recordRows.some(row=>row.href.endsWith('&detail='+detail))">Record unavailable. <Link :href="isAdmin?'/admin/'+section:listUrl">Back to {{section}}</Link></p>
+      <div v-if="section==='dashboard'" class="summary-grid">
+        <Link v-for="[key,label,value] in summary" :key="key" :href="'/work?view='+key">
+          <span>{{label}} ↗</span><strong>{{value}}</strong>
+        </Link>
+      </div>
+      <RecordTable v-else-if="showTable" :title="views[section]" :columns="columns[section]" :rows="recordRows" />
+      <p v-else-if="detail && !recordRows.some(row=>row.href.endsWith('&detail='+detail))">Record unavailable. <Link :href="listUrl">Back to {{section}}</Link></p>
       <template v-else>
-        <Link v-if="detail" :href="isAdmin?'/admin/'+section:listUrl">← Back to {{section}}</Link>
+        <nav v-if="detail" aria-label="Related records" class="related">
+          <Link :href="listUrl">← Back to {{source}}</Link>
+          <Link v-if="isAdmin" :href="'/admin/customers/'+customer.id">{{customer.name}}</Link>
+          <Link :href="projectUrl">View project →</Link>
+        </nav>
           <section v-if="isAdmin && project && tab==='inquiries'" class="my-6">
             <h3>Linked inquiries ({{projectInquiries[project.id]?.length || 0}})</h3>
             <p v-if="!projectInquiries[project.id]?.length">No linked inquiries yet.</p>
@@ -552,7 +578,7 @@ function submit(form, path) {
               <div v-if="recorded.some(i=>matches(reference('NC',i.id)))" data-testid="warranty-invoices">
                 <div v-for="item in recorded.filter(i=>matches(reference('NC',i.id)))" :key="item.id" class="entry">
                   <div class="row"><strong>{{item.label}}</strong><strong>$0.00 due</strong></div>
-                  <small v-if="item.estimate_id">Estimate #{{item.estimate_id}}</small>
+                  <small v-if="item.estimate_id"><Link :href="estimateUrl(item.estimate_id)">Estimate #{{item.estimate_id}} →</Link></small>
                   <small>{{reference('NC',item.id)}} · Recorded {{date(item.recorded_at)}}</small>
                   <ServiceBreakdown :lines="item.lines" :invoice="item" title="Covered services" />
                   <a :href="'/work/invoices/covered/'+item.id+'/print'" target="_blank" rel="noopener">Print invoice ↗</a>
@@ -564,7 +590,7 @@ function submit(form, path) {
               <div v-for="invoice in invoices.filter(i=>matches(reference('INV',i.id)))" :key="invoice.id" class="entry">
                 <div class="row"><strong>{{ invoice.label }}</strong><strong>{{ money(invoice.amount_cents) }}</strong></div>
                 <small>{{reference('INV',invoice.id)}} · <a :href="'/work/invoices/issued/'+invoice.id+'/print'" target="_blank" rel="noopener">{{invoice.paid_at ? 'Print receipt' : 'Print invoice'}} ↗</a></small>
-                <small v-if="invoice.estimate_id">Estimate #{{invoice.estimate_id}}</small>
+                <small v-if="invoice.estimate_id"><Link :href="estimateUrl(invoice.estimate_id)">Estimate #{{invoice.estimate_id}} →</Link></small>
                 <ServiceBreakdown :lines="invoice.lines" :invoice="invoice" />
                 <small v-if="invoice.tax_cents != null">Subtotal {{money(invoice.amount_cents-invoice.tax_cents)}} · Sales tax {{money(invoice.tax_cents)}}<template v-if="invoice.tax_jurisdiction"> · {{invoice.tax_jurisdiction}}</template></small>
                 <small v-else-if="isAdmin">Legacy invoice · tax breakdown unavailable</small>
@@ -587,6 +613,11 @@ function submit(form, path) {
 </template>
 
 <style scoped>
+.related{display:flex;flex-wrap:wrap;gap:1rem;margin:1rem 0;font-weight:650;color:var(--sea)}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:1rem;margin-top:2rem}
+.summary-grid a{padding:1.35rem;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--sea);font-weight:600}
+.summary-grid a:hover{border-color:var(--sea)}
+.summary-grid strong{display:block;margin-top:.7rem;font-size:1.8rem;color:var(--ink)}
 .generator{display:grid;gap:14px;padding:18px;background:var(--wash);border-radius:14px;justify-items:start}
 .generator .choice{display:flex;align-items:center;gap:12px;width:100%;padding:12px;background:var(--paper);border-radius:8px}
 .choice strong{margin-left:auto}

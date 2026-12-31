@@ -248,6 +248,7 @@ class AdminController extends Controller
     {
         $fields = $request->validate([
             'status' => ['required', Rule::in(self::STATUSES)],
+            'employee_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_admin', 1)->where('is_active', 1)],
             'admin_notes' => 'nullable|string|max:4000',
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_admin', 0)],
         ]);
