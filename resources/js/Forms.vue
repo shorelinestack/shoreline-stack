@@ -1,7 +1,7 @@
 <script setup>
 import {useForm,Link,router} from '@inertiajs/vue3'
 import {ref} from 'vue'
-const props=defineProps(['section','member','received','requests'])
+const props=defineProps(['section','member','received','requests','reference'])
 const params=new URLSearchParams(location.search)
 const contact=props.section==='contact'
 const signup=props.section==='signup'
@@ -31,13 +31,18 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 </template>
 <template v-else-if="section==='portal'">
 <h2>Welcome, {{member.name}}</h2>
-<small>Account #{{member.id}}</small><Link v-if="member.is_admin" href="/inbox">Studio inbox →</Link>
+<small>Account #{{member.id}}</small>
+<div class="actions">
+<Link href="/work">Estimates, projects &amp; invoices →</Link>
+<Link href="/profile">My profile</Link>
+<Link v-if="member.is_admin" href="/admin">Administration →</Link>
+</div>
 <div class="actions"><Link class="btn" href="/contact">New request</Link><Link href="/contact?type=consultation">Request a call</Link><button @click="router.post('/logout')">Sign out</button></div>
 <h3>Your requests</h3>
 <p v-if="!requests.length">Requests you submit while signed in will appear here.</p>
-<article v-for="r in requests" class="my-4 break-words"><strong class="capitalize">{{r.type}} · received</strong><small>{{dateText(r.created_at)}}</small><p>{{r.message}}</p><p v-if="r.platform">Requested via {{r.platform}} for {{dateText(r.preferred_at)}} local time. Awaiting confirmation.</p></article>
+<article v-for="r in requests" :key="r.id" class="my-4 break-words"><strong class="capitalize">INQ-{{String(r.id).padStart(5,"0")}} · {{r.type}} · {{r.status}}</strong><small>{{dateText(r.created_at)}}</small><p>{{r.message}}</p><p v-if="r.platform">Requested via {{r.platform}} for {{dateText(r.preferred_at)}} local time.</p></article>
 </template>
-<template v-else-if="received"><h2>Request received</h2><p v-if="received==='consultation'">Your time is pending confirmation. Please wait for a reply before adding it to your calendar.</p><p v-else>Your project details have been saved for review.</p><Link :href="member?'/portal':'/'">{{member?'Review your requests':'Back to home'}} →</Link></template>
+<template v-else-if="received"><h2>Request received</h2><strong v-if="reference">Reference {{ reference }}</strong><p v-if="received==='consultation'">Your time is pending confirmation. Please wait for a reply before adding it to your calendar.</p><p v-else>Your project details have been saved for review.</p><Link :href="member?'/portal':'/'">{{member?'Review your requests':'Back to home'}} →</Link></template>
 <template v-else>
 <h2>{{contact?(form.type==='consultation'?'Free consultation':'Let’s talk about your project'):signup?'Create an account':'Sign in'}}</h2>
 <p v-if="contact">Email <a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a> or use this form. I aim to reply within 24 hours. You can request a quote or a call without an account.</p>
@@ -59,6 +64,7 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 </template>
 <template v-else><label>Password<input type="password" required :minlength="signup?12:1" :autocomplete="signup?'new-password':'current-password'" v-model="form.password"></label>
 <label v-if="signup">Confirm password (12+ characters)<input type="password" required autocomplete="new-password" v-model="form.password_confirmation"></label></template>
+<Link v-if="section==='login'" href="/forgot-password">Forgot your password?</Link>
 <div role="alert" v-for="error in form.errors">{{error}}</div>
 <button class="btn" :disabled="form.processing">{{contact?'Send request':signup?'Create account':'Sign in'}}</button>
 </form></template></section>

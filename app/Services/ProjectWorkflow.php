@@ -1,0 +1,237 @@
+<?php
+
+namespace App\Services;
+
+use App\Events\WorkChanged;
+use App\Models\Estimate;
+use App\Models\Payment;
+use App\Models\Project;
+use App\Models\ProjectUpdate;
+use App\Models\User;
+use App\Support\Usd;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+
+final class ProjectWorkflow
+{
+    public function createProject(array $data): Project
+    {
+        return DB::transaction(function () use ($data) {
+            if (!User::where('is_admin', false)->where('is_active', true)->lockForUpdate()->find($data['user_id'])) {
+                throw ValidationException::withMessages(['user_id' => 'Choose an active customer.']);
+            }
+            return $this->replay(Project::class, $data) ?? Project::create($data);
+        });
+    }
+
+    public function sendEstimate(array $data): Estimate
+    {
+        $data = $this->withCents($data);
+
+        return DB::transaction(function () use ($data) {
+            $customer = User::where('is_admin', false)->where('is_active', true)
+                ->lockForUpdate()->find($data['user_id']);
+            if (! $customer) {
+                throw ValidationException::withMessages(['user_id' => 'Choose an active customer.']);
+            }
+
+            if (!isset($data['project_id'])) {
+                unset($data['project_id']);
+            }
+            if ($previous = $this->replay(Estimate::class, $data)) {
+                return $previous;
+            }
+            if (isset($data['inquiry_id'])) {
+                $inquiry = DB::table('inquiries')->where('id', $data['inquiry_id'])
+                    ->where('user_id', $customer->id)->lockForUpdate()->first();
+                if (! $inquiry || Estimate::where('inquiry_id', $inquiry->id)->whereIn('status', ['pending', 'accepted'])->exists()) {
+                    throw ValidationException::withMessages(['inquiry_id' => 'Select an inquiry for this customer without a pending or accepted estimate.']);
+                }
+            }
+
+            $prior = isset($inquiry) ? Estimate::where('inquiry_id', $inquiry->id)
+                ->where('user_id', $customer->id)->latest('id')->value('project_id') : null;
+            if ($prior && isset($data['project_id']) && $prior != $data['project_id']) {
+                throw ValidationException::withMessages(['project_id' => 'This inquiry already belongs to another project.']);
+            }
+            $id = $data['project_id'] ?? $prior;
+            if ($id) {
+                $project = Project::where('user_id', $customer->id)->lockForUpdate()->find($id);
+                if (!$project || $project->status === 'cancelled' || $project->estimates()->where('status', 'pending')->exists()) {
+                    throw ValidationException::withMessages(['project_id' => 'Choose a non-cancelled project without a pending estimate for this customer.']);
+                }
+            } else {
+                $project = Project::create(['user_id' => $customer->id, 'title' => $data['title']]);
+            }
+            $data['project_id'] = $project->id;
+            $data['lines'] = ServiceLines::snapshot($data['lines']);
+            $estimate = Estimate::create($data);
+            $this->advanceInquiry($estimate, 'estimate_sent');
+            event(new WorkChanged('estimate_sent', $customer->id, $estimate->id));
+
+            return $estimate;
+        });
+    }
+
+    public function decide(int $customer, int $id, string $decision): void
+    {
+        DB::transaction(function () use ($customer, $id, $decision) {
+            $estimate = Estimate::where('user_id', $customer)->lockForUpdate()->findOrFail($id);
+            if ($estimate->status === $decision) {
+                return;
+            }
+            if ($estimate->status !== 'pending') {
+                throw ValidationException::withMessages(['decision' => 'This estimate already has a decision.']);
+            }
+            if ($decision === 'accepted' && $estimate->project()->lockForUpdate()->firstOrFail()->status === 'cancelled') {
+                throw ValidationException::withMessages(['decision' => 'This project was cancelled.']);
+            }
+            $estimate->status = $decision;
+            $estimate->decided_at = now();
+            $estimate->save();
+            $this->advanceInquiry($estimate, $decision === 'accepted' ? 'converted' : 'estimating');
+
+            event(new WorkChanged('estimate_'.$decision, $customer, $id));
+        });
+    }
+
+    private function advanceInquiry(Estimate $estimate, string $status): void
+    {
+        if (!$estimate->inquiry_id) return;
+        $query = DB::table('inquiries')->where('id', $estimate->inquiry_id)->where('user_id', $estimate->user_id);
+        $row = $query->lockForUpdate()->first();
+        if (!$row || in_array($row->status, ['archived', 'spam', $status], true)) return;
+        InquiryHistory::recordChanges($row->id, $row, ['status' => $status]);
+        $query->update(['status' => $status, 'updated_at' => now()]);
+    }
+
+    public function updateProject(int $id, array $data): Project
+    {
+        return DB::transaction(function () use ($id, $data) {
+            $project = Project::lockForUpdate()->findOrFail($id);
+            if ($this->replay(ProjectUpdate::class, $data + ['project_id' => $id])) {
+                return $project;
+            }
+            $project->updates()->create($data);
+            $project->status = $data['status'];
+            $project->save();
+            event(new WorkChanged('project_updated', $project->user_id, $id));
+
+            return $project;
+        });
+    }
+
+    public function requestPayment(int $id, array $data): Project
+    {
+        $credit = InvoiceCredit::parse($data);
+        unset($data['credit_amount'], $data['credit_label']);
+        if ($credit['credit_cents'] && empty($data['lines'])) {
+            throw ValidationException::withMessages(['credit_amount'=>'Add a service before applying a credit.']);
+        }
+        $data = $this->withCents($data + $credit);
+        $data += InvoiceCredit::totals($data['lines'] ?? [], $data['amount_cents'], $data['credit_cents']);
+        $tax = preg_match('/^0+([.]0{1,2})?$/D', $data['tax_amount']) ? 0 : Usd::cents($data['tax_amount']);
+        if (($tax > 0) !== in_array($data['tax_treatment'], ['taxable', 'mixed'], true) || $tax > $data['amount_cents']) {
+            throw ValidationException::withMessages(['tax_amount' => 'Check the tax amount against the subtotal and treatment.']);
+        }
+        unset($data['tax_amount']);
+        $data['tax_cents'] = $tax;
+        $data['amount_cents'] += $tax;
+        // Query parameters and fragments may differ for the same hosted invoice.
+        $data['invoice_key'] = hash('sha256', parse_url($data['invoice_url'], PHP_URL_PATH));
+
+        return DB::transaction(function () use ($id, $data) {
+            $project = Project::lockForUpdate()->findOrFail($id);
+            $data['estimate_id'] = $data['estimate_id'] ?? null;
+            $draftId = $data['draft_id'] ?? null;
+            $version = $data['draft_version'] ?? null;
+            unset($data['draft_id'], $data['draft_version']);
+            $draft = $draftId ? \App\Models\InvoiceDraft::where('project_id',$id)->lockForUpdate()->find($draftId) : null;
+            if ($draftId && (!$draft || $draft->cancelled_at || $draft->estimate_id != $data['estimate_id'] || $draft->recorded_at || $draft->credit_cents != $data['credit_cents']
+                || $draft->credit_label !== $data['credit_label'] || $draft->version !== (int)$version || $draft->label !== $data['label']
+                || ServiceLines::inputs($draft->lines) !== $data['lines'])) {
+                throw ValidationException::withMessages(['draft_id'=>'Reopen the current draft and review its items before sending.']);
+            }
+            if ($previous = $this->replay(Payment::class, $data + ['project_id' => $id])) {
+                if ($draft && $draft->payment_id != $previous->id) {
+                    throw ValidationException::withMessages(['request_id'=>'This request belongs to another invoice.']);
+                }
+                return $project;
+            }
+            if (Payment::where('invoice_key', $data['invoice_key'])->exists()) {
+                throw ValidationException::withMessages(['invoice_url' => 'That invoice is already recorded.']);
+            }
+            if ($project->status === 'cancelled') {
+                throw ValidationException::withMessages(['amount' => 'This project has been cancelled.']);
+            }
+            if (!User::whereKey($project->user_id)->where('is_active',true)->exists()) {
+                throw ValidationException::withMessages(['amount'=>'This customer is inactive.']);
+            }
+            // Reserve the full amount of all invoices, including those still unpaid.
+            $remaining = $project->remainingCents();
+            if ($data['amount_cents'] - $data['tax_cents'] > $remaining) {
+                throw ValidationException::withMessages(['amount' => 'This invoice exceeds the unbilled project balance.']);
+            }
+            $project->checkInvoiceEstimate($data['estimate_id'], $data['amount_cents'] - $data['tax_cents']);
+            $data['lines'] = ServiceLines::snapshot($data['lines']);
+            if ($draft && ($draft->payment_id || $draft->lines != $data['lines'])) {
+                throw ValidationException::withMessages(['draft_id'=>'This draft was invoiced or its services changed. Review again.']);
+            }
+            $payment = $project->payments()->create($data);
+            $draft?->forceFill(['payment_id'=>$payment->id])->save();
+            event(new WorkChanged('payment_requested', $project->user_id, $payment->id));
+
+            return $project;
+        });
+    }
+
+    public function markPaid(int $id): Project
+    {
+        return DB::transaction(function () use ($id) {
+            $payment = Payment::lockForUpdate()->findOrFail($id);
+            if ($payment->paid_at === null) {
+                $payment->paid_at = now();
+                $payment->save();
+                event(new WorkChanged('payment_paid', $payment->project->user_id, $id));
+            }
+
+            return $payment->project;
+        });
+    }
+
+    private function withCents(array $data): array
+    {
+        try {
+            $data['amount_cents'] = Usd::cents($data['amount']);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+        $data['lines'] = ServiceLines::validateSubtotal($data['lines'] ?? [], $data['amount_cents'] + ($data['credit_cents'] ?? 0));
+        unset($data['amount']);
+
+        return $data;
+    }
+
+    /** Repeat requests may only reuse a key for the same resource and payload. */
+    private function replay(string $model, array $attributes): ?Model
+    {
+        if (! isset($attributes['request_id'])) {
+            return null;
+        }
+        $record = $model::where('request_id', $attributes['request_id'])->first();
+        if ($record) {
+            foreach ($attributes as $field => $value) {
+                $changed = $field === 'lines'
+                    ? ServiceLines::inputs($record->lines ?? []) !== ($value ?? [])
+                    : (string) $record->$field !== (string) $value;
+                if ($changed) {
+                    throw ValidationException::withMessages(['request_id' => 'This submission has changed. Reload and try again.']);
+                }
+            }
+        }
+
+        return $record;
+    }
+}

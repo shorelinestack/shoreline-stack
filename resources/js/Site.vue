@@ -5,8 +5,17 @@ import { CalendarDays,ArrowRight,Globe2,ShieldCheck,Tags,Handshake,Award,CodeXml
 import { services,technology,steps,faq,plans,projects,testimonials } from './en'
 import Forms from './Forms.vue'
 import logo from './mark.svg?raw'
-const props=defineProps(['section','member','received','requests'])
+const props=defineProps(['appVersion','section','projectSlug','member','received','requests','reference'])
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})
+const project=computed(()=>projects.find(item=>item.slug===props.projectSlug))
 const menu=ref(false)
+const preview=ref(null)
+const selectedProject=ref(null)
+function enlarge(project) {
+  selectedProject.value=project
+  preview.value.showModal()
+}
+const appearance=window.shorelineAppearance
 const nav={home:'Home',services:'Services',technologies:'Technologies',pricing:'Pricing',portfolio:'Portfolio',about:'About',contact:'Contact'}
 const titles={...nav,faq:'FAQs',process:'How it works',login:'Sign in',signup:'Sign up',inbox:'Studio inbox',portal:'Your requests',privacy:'Privacy'}
 const highlights=[[Award,'20+ years','of experience'],[Tags,'From $25','for small fixes'],[CalendarDays,'Free consultation','30-minute video call'],[ShieldCheck,'90-day warranty','on development'],[Globe2,'Worldwide','based in New Jersey'],[Handshake,'Month to month','no long contracts']]
@@ -20,16 +29,78 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 
 </script>
 <template>
-<Head :title="titles[section]+' | Shoreline Stack'"/>
+<Head :title="(project?.title ?? titles[section])+' | Shoreline Stack'"/>
 <header><div class="wrap flex items-center justify-between">
 <a class="brand" href="/"><span v-html="logo"></span>Shoreline<span>Stack</span></a>
-<nav :class="{open:menu}" @click="menu=false"><Link v-for="(label,key) in nav" :href="key==='home'?'/':'/'+key" :aria-current="section===key?'page':undefined">{{label}}</Link></nav>
+<nav :class="{open:menu}" @click="menu=false"><Link v-for="(label,key) in nav" :href="key==='home'?'/':'/'+key" :aria-current="(section===key || (project && key==='portfolio'))?'page':undefined">{{label}}</Link></nav>
 <div class="flex items-center gap-3">
-<select id="appearance" aria-label="Color mode"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+<select id="appearance" aria-label="Color mode" :value="appearance.mode" @change="appearance.select($event.target.value)"><option value="system">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
 <Link class="btn small" :href="member?'/portal':'/signup'">{{member?'Portal':'Sign up'}} <ArrowRight :size="16"/></Link>
 <button class="toggle" aria-label="Navigation" :aria-expanded="menu" @click="menu=!menu"><X v-if="menu"/><Menu v-else/></button>
 </div></div></header>
 <main>
+  <dialog ref="preview" class="project-preview" aria-labelledby="preview-title" @click.self="preview.close()">
+    <div v-if="selectedProject">
+      <div class="flex items-center justify-between gap-4 mb-3">
+        <strong id="preview-title">{{selectedProject.title}}</strong>
+        <button autofocus @click="preview.close()" aria-label="Close preview"><X/></button>
+      </div>
+      <img :src="'/project-previews/'+selectedProject.slug+'.jpg'" :alt="selectedProject.title + ' screenshot'">
+    </div>
+  </dialog>
+<template v-if="project">
+  <section class="hero">
+    <div class="wrap case-intro">
+      <div>
+        <Link href="/portfolio">← All projects</Link>
+        <h1>{{project.title}}</h1>
+        <p>{{project.summary}}</p>
+        <div class="flex flex-wrap items-center gap-5 mt-6">
+          <a class="btn" v-if="project.url" :href="project.url">{{project.url==='/'?'Explore this site':'View demo'}} <ArrowRight :size="18"/></a>
+          <a :href="project.repo">View source</a>
+          <a :href="project.download" download>Download ZIP</a>
+        </div>
+      </div>
+      <button class="project-shot" :aria-label="'Preview '+project.title" @click="enlarge(project)">
+        <img :src="'/project-previews/'+project.slug+'.jpg'" width="1280" height="800" :alt="project.title+' screenshot'">
+        <span>Enlarge</span>
+      </button>
+    </div>
+  </section>
+  <section class="wrap block case-body">
+    <div>
+      <div class="kicker">What we built</div>
+      <h2>{{project.headline}}</h2>
+      <div class="case-story">
+        <p>{{project.story}}</p>
+        <p v-if="project.followUp" class="mt-4">{{project.followUp}}</p>
+      </div>
+      <h2>Technology &amp; features</h2>
+      <dl>
+        <div v-for="[category,name,detail] in project.features" :key="category">
+          <dt>{{category}}</dt>
+          <dd><strong>{{name}}</strong><p>{{detail}}</p></dd>
+        </div>
+      </dl>
+    </div>
+    <aside>
+      <div class="kicker">Project walkthrough</div>
+      <h3>What to try</h3>
+      <ol><li v-for="step in project.walkthrough" :key="step">{{step}}</li></ol>
+    </aside>
+  </section>
+  <section v-if="project.startingPrice" class="case-budget">
+    <div class="wrap block case-body">
+      <div>
+        <div class="kicker">{{project.packageLabel}}</div>
+        <h2>Starting at <strong>{{usd.format(project.startingPrice)}}</strong></h2>
+        <p>{{project.basePackage}}</p>
+        <Link class="btn mt-5" :href="quote(project.title+' • Similar project')">Request your free estimate <ArrowRight :size="18"/></Link>
+      </div>
+      <p>{{project.pricingNote}}</p>
+    </div>
+  </section>
+</template>
 <template v-if="home">
 <section class="hero"><div class="wrap hero-inner">
 <div><div class="eyebrow"><i></i> Independent software studio</div>
@@ -63,12 +134,19 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <section class="wrap block" v-if="show('portfolio')">
   <div class="kicker">Portfolio</div>
   <div class="heading"><h2>{{home?'Featured work':'Studio projects'}}</h2><Link v-if="home" href="/portfolio">All projects →</Link></div>
-  <div :class="{cards:!home}">
-    <article v-for="project in projects.filter(item=>!home||item.url)" :key="project.title">
-      <small>{{project.url?'Available now':'Preview pending'}}</small>
-      <h3>{{project.title}}</h3><strong>{{project.stack}}</strong>
+  <div class="project-grid">
+    <article v-for="project in projects" :key="project.title">
+      <div class="project-shot">
+        <Link :href="'/portfolio/'+project.slug" :aria-label="'Explore '+project.title">
+          <img loading="lazy" :src="'/project-previews/'+project.slug+'.jpg'" width="1280" height="800" alt="">
+        </Link>
+        <button :aria-label="'Preview '+project.title" @click="enlarge(project)">Enlarge</button>
+      </div>
+      <small>{{project.url?'Available now':'Source available'}}</small>
+      <h3><Link :href="'/portfolio/'+project.slug">{{project.title}}</Link></h3><strong>{{project.stack}}</strong>
       <p>{{project.description}}</p>
       <div class="flex flex-wrap gap-4 mt-auto">
+        <Link :href="'/portfolio/'+project.slug">Project details →</Link>
         <a v-if="project.url" :href="project.url">{{project.url==='/'?'Explore this site':'View demo'}} →</a>
         <a v-if="project.repo" :href="project.repo">View source</a>
         <a v-if="project.download" :href="project.download" download>Download ZIP</a>
@@ -92,9 +170,9 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <section class="wrap block" v-if="home&&testimonials.length"><h2>Customer stories</h2><blockquote v-for="item in testimonials">{{item.quote}} — {{item.name}}</blockquote></section>
 <section v-if="show('faq')" class="wrap block bio"><h2>Frequently asked questions</h2><details v-for="[q,a] in faq.slice(0,home?4:faq.length)"><summary>{{q}}</summary><p>{{a}}</p></details><Link v-if="home" href="/faq">All questions →</Link></section>
 <Forms v-if="['login','signup','contact','portal','inbox'].includes(section)" :key="$page.url" v-bind="props"/>
-<section class="wrap block bio" v-if="section==='privacy'"><h2>Privacy</h2><p>This site stores account details and project requests to manage your inquiries. Session cookies keep you signed in and your browser stores your color preference. Please omit passwords, health information and sensitive customer data from requests.</p><Link href="/contact">Ask about your data →</Link></section>
-<section class="call" v-if="!['login','signup','contact','portal','inbox'].includes(section)"><h2>What would you like to build?</h2><Link class="btn" :href="book">Request a free consultation <ArrowRight/></Link></section>
+<section class="wrap block bio" v-if="section==='privacy'"><h2>Privacy</h2><p>We store account and contact details, inquiries, estimates, project updates and invoice records to manage your work. We use your email for account and project notifications. Hosted invoices open on Stripe, where you enter your payment details.</p><p>Session cookies keep you signed in and your browser stores your color preference. Please omit passwords, health information and sensitive customer data from requests.</p><Link href="/contact">Ask about your data →</Link></section>
+<section class="call" v-if="!project && !['login','signup','contact','portal','inbox'].includes(section)"><h2>What would you like to build?</h2><Link class="btn" :href="book">Request a free consultation <ArrowRight/></Link></section>
 </main>
-<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/portal':'/login'">{{member?'Portal':'Sign in'}}</Link></div></footer>
+<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/portal':'/login'">{{member?'Portal':'Sign in'}}</Link><a href="/status">Status · v{{ appVersion }}</a></div></footer>
 </template>
 

@@ -1,0 +1,124 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class InquiryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private int $id;
+    private string $url;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->admin = User::factory()->create(['is_admin' => true]);
+        $this->id = DB::table('inquiries')->insertGetId([
+            'name' => 'Alex Lee', 'email' => 'alex@example.test', 'type' => 'quote',
+            'message' => 'Need a website', 'admin_notes' => 'Original private note',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->url = '/admin/inquiries/'.$this->id;
+    }
+
+    public function test_only_admins_can_view_or_act_on_an_inquiry(): void
+    {
+        $this->get($this->url)->assertRedirect('/login');
+        $this->actingAs(User::factory()->create())->get($this->url)->assertForbidden();
+        foreach (['customer', 'reply', 'notes'] as $action) {
+            $this->post("$this->url/$action")->assertForbidden();
+        }
+        $this->assertDatabaseCount('inquiry_history', 0);
+        $this->actingAs($this->admin)->get('/admin/inquiries/999')->assertNotFound();
+        $this->get($this->url)->assertOk()->assertHeaderContains('Cache-Control', 'no-store')
+            ->assertInertia(fn (Assert $page) => $page->component('Inquiry', false)
+                ->where('inquiry.id', $this->id)->where('simulatedMail', true)
+                ->has('accounts', 1)->missing('accounts.0.password')->missing('accounts.0.admin_notes'));
+    }
+
+    public function test_conversion_preserves_guest_details_without_sending_mail_or_claiming_other_requests(): void
+    {
+        Notification::fake();
+        $other = DB::table('inquiries')->insertGetId([
+            'name' => 'Alex Lee', 'email' => 'alex@example.test', 'type' => 'quote', 'message' => 'Second request',
+        ]);
+        $this->actingAs($this->admin)->post("$this->url/customer")->assertRedirect($this->url);
+        $customer = User::whereEmail('alex@example.test')->firstOrFail();
+        $this->assertFalse($customer->is_admin);
+        $this->assertNull($customer->email_verified_at);
+        $this->assertDatabaseHas('inquiries', [
+            'id' => $this->id, 'name' => 'Alex Lee', 'user_id' => $customer->id, 'admin_notes' => 'Original private note',
+        ]);
+        $this->assertDatabaseHas('inquiries', ['id' => $other, 'user_id' => null]);
+        $this->post("$this->url/customer")->assertSessionHasErrors('user_id');
+        $this->assertDatabaseCount('inquiry_history', 1);
+        Notification::assertNothingSent();
+    }
+
+    public function test_existing_customer_requires_explicit_assignment_and_history_remains_private(): void
+    {
+        $customer = User::factory()->create(['email' => 'Alex@example.test']);
+        $this->actingAs($this->admin)->post("$this->url/customer")->assertSessionHasErrors('user_id');
+        $this->assertDatabaseHas('inquiries', ['id' => $this->id, 'user_id' => null]);
+        $patch = ['status' => 'contacted', 'user_id' => $customer->id];
+        $this->patch($this->url, $patch)->assertSessionHasNoErrors();
+        $this->patch($this->url, $patch)->assertSessionHasNoErrors();
+        $note = ['request_id' => (string) Str::uuid(), 'body' => 'Staff eyes only'];
+        $this->post("$this->url/notes", $note)->assertRedirect($this->url);
+        $this->post("$this->url/notes", $note)->assertRedirect($this->url);
+        $this->get($this->url)->assertInertia(fn (Assert $page) => $page->has('history', 2)
+            ->where('history.0.author', $this->admin->name)->where('history.0.body', $note['body'])
+            ->where('history.1.type', 'activity')->missing('history.0.request_id'));
+        $this->actingAs($customer)->get('/portal')->assertSee('Need a website')
+            ->assertDontSee('Staff eyes only')->assertDontSee('Original private note');
+    }
+
+    public function test_reply_uses_original_address_and_never_sends_externally_in_testing(): void
+    {
+        config(['mail.default' => 'smtp']);
+        $this->actingAs($this->admin);
+        $fields = ['request_id' => (string) Str::uuid(), 'subject' => 'Re: New website', 'body' => 'Can we meet?',
+            'recipient' => 'unexpected@example.test'];
+        $this->post("$this->url/reply", $fields)->assertRedirect($this->url);
+        $this->post("$this->url/reply", $fields)->assertRedirect($this->url);
+        $messages = Mail::mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first()->getOriginalMessage();
+        $this->assertSame('alex@example.test', $message->getTo()[0]->getAddress());
+        $this->assertSame($fields['body'], $message->getTextBody());
+        $this->assertDatabaseHas('inquiry_history', ['type' => 'reply', 'delivery' => 'simulated']);
+        $this->post("$this->url/reply", ['body' => 'Changed'] + $fields)->assertSessionHasErrors('body');
+        $this->post("$this->url/reply", ['subject' => "Hi\nCc: bad"] + $fields)->assertSessionHasErrors('subject');
+        $this->post("$this->url/notes")->assertSessionHasErrors(['body', 'request_id']);
+        $this->assertDatabaseCount('inquiry_history', 1);
+    }
+
+    public function test_transport_outcomes_are_recorded_and_retries_cannot_resend_failed_replies(): void
+    {
+        $this->app['env'] = 'production';
+        config(['mail.default' => 'smtp']);
+        $this->actingAs($this->admin);
+        Mail::shouldReceive('mailer')->with('smtp')->twice()->andReturnSelf();
+        Mail::shouldReceive('raw')->once()->andThrow(new \RuntimeException('Private token'));
+        Mail::shouldReceive('raw')->once()->andReturn(new \stdClass);
+        $token = Str::random(40);
+        $this->withSession(['_token' => $token]);
+        $fields = ['_token' => $token, 'request_id' => (string) Str::uuid(), 'subject' => 'Re: Website', 'body' => 'Hello'];
+        $this->post("$this->url/reply", $fields)->assertSessionHas('admin_notice', fn ($notice) => !str_contains($notice, 'Private token'));
+        $this->post("$this->url/reply", $fields)->assertRedirect($this->url);
+        $this->assertDatabaseHas('inquiry_history', ['delivery' => 'failed']);
+        $this->post("$this->url/reply", ['request_id' => (string) Str::uuid()] + $fields)->assertRedirect($this->url);
+        $this->assertDatabaseHas('inquiry_history', ['delivery' => 'submitted']);
+    }
+}

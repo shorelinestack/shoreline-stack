@@ -1,0 +1,180 @@
+<script setup>
+import { computed, nextTick, ref, watch } from 'vue'
+import { Plus, Trash2 } from 'lucide-vue-next'
+
+const props = defineProps({catalog: {type:Array, default:()=>[]}, form: {type:Object, required:true}, invoice:Boolean})
+const emit = defineEmits(['changed'])
+const panel = ref(null)
+const addButton = ref(null)
+const services = computed(() => new Map(props.catalog.map(item => [Number(item.id),item])))
+const unitLabels = {hour:'Hours', fixed:'Quantity', month:'Months'}
+const usd = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'})
+const format = cents => (cents / 100).toFixed(2)
+let manual = ''
+
+const hourly = line => services.value.get(line.service_id)?.unit === 'hour'
+function lineValue(line) {
+  const rate = /^([0-9]{1,8})(?:\.([0-9]{1,2}))?$/.exec(line.rate)
+  const quantity = /^([0-9]{1,3})(?:\.([0-9]{1,2}))?$/.exec(line.quantity)
+  if (!rate || !quantity || !services.value.has(line.service_id)
+      || (!hourly(line) && !Number.isInteger(line.quantity)) || line.quantity <= 0 || line.quantity > 999) return null
+  const cents = Number(rate[1]) * 100 + Number((rate[2] ?? '').padEnd(2, '0'))
+  const hundredths = Number(quantity[1]) * 100 + Number((quantity[2] ?? '').padEnd(2,'0'))
+  // Round half up on each service before totaling or waiving a charge.
+  return Math.floor((cents * hundredths + 50) / 100) || null
+}
+const gross = computed(() => {
+  const parts = props.form.lines.map(lineValue)
+  return parts.includes(null) ? null : parts.reduce((a,b)=>a+b,0)
+})
+const warrantyCredit = computed(() => props.form.lines.reduce((sum,line)=>sum+(line.warranty ? lineValue(line) ?? 0 : 0),0))
+const available = computed(() => gross.value == null ? null : gross.value - warrantyCredit.value)
+const credit = computed(() => {
+  if (!props.invoice || !props.form.credit_amount) return 0
+  const parts = /^([0-9]{1,8})(?:\.([0-9]{1,2}))?$/.exec(props.form.credit_amount)
+  return parts ? Number(parts[1])*100 + Number((parts[2] ?? '').padEnd(2,'0')) : null
+})
+const total = computed(() => {
+  if (available.value == null || credit.value == null || credit.value > available.value) return null
+  return available.value - credit.value
+})
+const percent = ref('')
+function applyDiscount() {
+  if (!available.value || !validPercent.value) return
+  const points = Math.round(Number(percent.value) * 100)
+  props.form.credit_amount = format(Number((BigInt(available.value) * BigInt(points) + 5000n) / 10000n))
+  if (!props.form.credit_label.trim()) props.form.credit_label = 'Discount'
+  emit('changed')
+}
+const validPercent = computed(() => /^\d{1,3}(?:\.\d{1,2})?$/.test(percent.value) && Number(percent.value)>0 && Number(percent.value)<=100)
+function fullCredit() {
+  props.form.credit_amount = format(available.value)
+  if (!props.form.credit_label.trim()) props.form.credit_label = 'Courtesy credit'
+  emit('changed')
+}
+watch(total, cents => {
+  if (props.form.lines.length) props.form.amount = cents == null ? '' : format(cents)
+})
+
+async function add() {
+  if (!props.form.lines.length) manual = props.form.amount
+  props.form.lines.push({service_id:'', quantity:1, rate:'', description:'', ...(props.invoice ? {warranty:false} : {})})
+  emit('changed')
+  await nextTick()
+  panel.value?.querySelectorAll('select').item(props.form.lines.length - 1)?.focus()
+}
+async function remove(index) {
+  props.form.lines.splice(index,1)
+  if (!props.form.lines.length) {
+    props.form.amount = manual
+    if (props.invoice) {
+      props.form.credit_label = ''
+      props.form.credit_amount = ''
+    }
+  }
+  emit('changed')
+  await nextTick()
+  const next = panel.value?.querySelectorAll('select').item(index) ?? addButton.value
+  next?.focus()
+}
+function select(line, value) {
+  line.service_id = Number(value)
+  if (props.invoice) line.warranty = false
+  const rate = services.value.get(line.service_id)?.rate_cents
+  line.rate = rate == null ? '' : format(rate)
+  emit('changed')
+}
+</script>
+
+<template>
+  <div v-if="catalog.length || form.lines.length" ref="panel" class="service-lines">
+    <div class="spread">
+      <strong>Services</strong>
+      <button ref="addButton" type="button" class="add" :disabled="form.processing || form.lines.length >= 25" @click="add">
+        <Plus :size="16" aria-hidden="true"/> Add service
+      </button>
+    </div>
+    <small v-if="!form.lines.length">Enter one amount below or add services to calculate it.</small>
+    <small v-else>Rates apply only to this document. Remove all services to enter a single amount.</small>
+    <fieldset v-for="(line,index) in form.lines" :key="index" :disabled="form.processing">
+      <legend class="sr-only">Service {{index+1}}</legend>
+      <div class="spread">
+        <strong>Item {{index+1}}</strong>
+        <button type="button" class="remove" :aria-label="'Remove service '+(index+1)" @click="remove(index)">
+          <Trash2 :size="15" aria-hidden="true"/> Remove
+        </button>
+      </div>
+      <label>Service
+        <select :name="'lines.'+index+'.service_id'" :value="line.service_id" required @change="select(line,$event.target.value)">
+          <option disabled value="">Choose a service</option>
+          <option v-for="item in catalog" :key="item.id" :value="item.id">{{ item.code }} · {{ item.name }}</option>
+        </select>
+      </label>
+      <small v-if="line.service_id && !services.has(line.service_id)" role="alert">Choose an active service.</small>
+      <div class="numbers">
+        <label>{{ unitLabels[services.get(line.service_id)?.unit] || 'Quantity' }}
+          <input type="number" :min="hourly(line)?'0.01':'1'" max="999" :step="hourly(line)?'0.01':'1'" required :name="'lines.'+index+'.quantity'" v-model.number="line.quantity">
+        </label>
+        <label>Unit price (USD)
+          <input :name="'lines.'+index+'.rate'" v-model.trim="line.rate" inputmode="decimal" required
+                 pattern="(?!0+(?:[.]0+)?$)[0-9]{1,8}(?:[.][0-9]{1,2})?" title="Enter a positive USD price with up to two decimal places." placeholder="0.00">
+        </label>
+      </div>
+      <label v-if="invoice && hourly(line)" class="warranty">
+        <input type="checkbox" style="width:auto;margin:0" :name="'lines.'+index+'.warranty'" v-model="line.warranty" @change="emit('changed')">
+        90-day warranty
+      </label>
+      <label>Customer description (optional)
+        <input :name="'lines.'+index+'.description'" v-model="line.description" maxlength="250">
+      </label>
+      <small v-if="services.get(line.service_id)?.tax_note"><b>Private tax note</b> · {{ services.get(line.service_id).tax_note }}</small>
+      <strong class="subtotal">{{lineValue(line) == null ? '—' : usd.format(lineValue(line)/100)}}</strong>
+      <small v-if="line.warranty && lineValue(line)">Covered value {{usd.format(lineValue(line)/100)}} · {{line.quantity}} {{line.quantity === 1 ? 'hour' : 'hours'}} · $0.00 due</small>
+    </fieldset>
+    <template v-if="invoice && form.lines.length">
+      <div class="spread">
+        <strong>Optional credit</strong>
+        <button type="button" :disabled="!available || form.processing" @click="fullCredit">Apply full credit</button>
+      </div>
+      <div class="numbers">
+        <label>Discount (%)<input v-model.trim="percent" inputmode="decimal" placeholder="10"></label>
+        <button type="button" :disabled="!available || !validPercent || form.processing" @click="applyDiscount">Apply discount</button>
+        <button type="button" :disabled="form.processing" @click="form.credit_amount=''; form.credit_label=''; percent=''; emit('changed')">Clear credit</button>
+      </div>
+      <small>Applying a percentage replaces the credit with a fixed dollar amount after warranty coverage. Reapply after editing services.</small>
+      <div class="numbers">
+        <label>Coupon or reason<input v-model="form.credit_label" name="credit_label" maxlength="100" :required="!!credit" placeholder="Courtesy credit"></label>
+        <label>Credit (USD)<input v-model.trim="form.credit_amount" name="credit_amount" inputmode="decimal" pattern="[0-9]{1,8}(?:[.][0-9]{1,2})?" :required="!!form.credit_label.trim()" placeholder="0.00"></label>
+      </div>
+      <small v-if="credit == null || (available != null && credit > available)" role="alert">Enter a credit up to the remaining amount after warranty coverage.</small>
+      <small v-else-if="form.credit_label.trim() && !credit">Enter a positive amount or clear the credit reason.</small>
+      <small v-else-if="!form.credit_label.trim() && credit">Enter the coupon or credit reason to show on the invoice.</small>
+    </template>
+    <div v-if="form.lines.length" class="totals" aria-live="polite">
+      <template v-if="invoice">
+        <div class="spread"><span>Original subtotal</span><b>{{gross == null ? '—' : usd.format(gross/100)}}</b></div>
+        <div class="spread" v-if="warrantyCredit"><span>90-day warranty credit</span><b>−{{usd.format(warrantyCredit/100)}}</b></div>
+        <div class="spread" v-if="credit"><span>{{form.credit_label || 'Credit'}}</span><b>−{{usd.format(credit/100)}}</b></div>
+      </template>
+      <div class="spread">
+        <strong>{{ invoice ? 'Balance before tax' : 'Before tax' }}</strong>
+        <strong>{{ total == null ? '—' : usd.format(total/100) }}</strong>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.service-lines,fieldset{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.service-lines{padding:12px;border-radius:12px;background:var(--wash)}
+fieldset{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:12px}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+button{display:inline-flex;align-items:center;gap:4px;font-size:14px;min-height:34px}
+button:disabled{opacity:.55;cursor:default}
+.remove{font-size:13px}
+.numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:10px;align-items:end}
+label,input,select{min-width:0;max-width:100%;font-size:14px}
+.subtotal{text-align:right}
+.totals{display:grid;gap:4px;font-variant-numeric:tabular-nums}
+.warranty{display:flex;align-items:center;gap:8px;cursor:pointer}
+</style>

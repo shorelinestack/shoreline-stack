@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Work directly with Christopher Bittner on software fixes, websites, integrations and automation. Based in New Jersey and available worldwide.">
 <link rel="icon" href="/stacked-waves.svg">
-<script src="/appearance.js"></script>
+<script src="{{ asset('appearance.js') }}?v={{ filemtime(public_path('appearance.js')) }}"></script>
 <link rel="stylesheet" href="/themes.css">
 @vite('resources/js/app.js')
 @inertiaHead

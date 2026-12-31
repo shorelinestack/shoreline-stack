@@ -1,0 +1,215 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Estimate;
+use App\Models\Project;
+use App\Models\User;
+use App\Services\ProjectWorkflow;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
+
+class WorkController extends Controller
+{
+    public function __construct(private readonly ProjectWorkflow $workflow) {}
+
+    public function index(Request $request): Response
+    {
+        $admin = $request->user()->is_admin;
+        $fields = ['id', 'name', 'email', 'is_active'];
+        $customer = $request->user();
+        $customers = [];
+        $inquiry = null;
+
+        if ($admin) {
+            $request->validate(['customer' => 'nullable|integer|min:1', 'inquiry' => 'nullable|integer|min:1']);
+            $customers = User::where('is_admin', false)->orderBy('name')->get($fields);
+            $customer = $request->filled('customer') ? $customers->find($request->integer('customer')) : null;
+            abort_if($request->filled('customer') && ! $customer, 404);
+            if ($request->filled('inquiry')) {
+                abort_unless($customer, 404);
+                $inquiry = DB::table('inquiries')->where('user_id', $customer->id)
+                    ->where('id', $request->integer('inquiry'))->first(['id', 'type', 'message']);
+                abort_unless($inquiry, 404);
+            }
+        }
+
+        $projects = $customer ? $customer->projects()
+                ->with(['updates', 'payments'])->latest('id')->get() : collect();
+        $ids = $projects->pluck('id');
+        $milestones = DB::table('project_milestones')->whereIn('project_id', $ids)
+            ->orderByRaw('due_date IS NULL')->orderBy('due_date')->orderBy('id')
+            ->get(['id', 'project_id', 'title', 'due_date', 'status', 'completed_at'])->groupBy('project_id');
+        $comments = DB::table('project_comments as c')->join('users as u', 'u.id', '=', 'c.user_id')
+            ->whereIn('c.project_id', $ids)->orderByDesc('c.id')
+            ->get(['c.id', 'c.project_id', 'c.body', 'c.milestone_id', 'c.created_at', 'u.name as author_name', 'u.is_admin'])->groupBy('project_id');
+        foreach ($projects as $project) {
+            $project->milestones = $milestones->get($project->id, []);
+            $project->comments = $comments->get($project->id, []);
+        }
+
+        $page = Inertia::render('Work', [
+            'isAdmin' => $admin,
+            'stripeSandbox' => $admin && app(\App\Services\StripeSandbox::class)->enabled(),
+            'catalog' => $admin ? DB::table('service_catalog')->where('active', true)->orderBy('name')
+                ->get(['id', 'code', 'name', 'unit', 'rate_cents', 'tax_note']) : [],
+            'customers' => $customers,
+            'customer' => $customer?->only($fields),
+            'inquiry' => $inquiry,
+            'estimates' => $customer ? Estimate::where('user_id', $customer->id)->latest('id')->get() : [],
+            'projects' => $projects,
+            'drafts' => $admin && $customer ? \App\Models\InvoiceDraft::whereNull('payment_id')->whereNull('cancelled_at')->whereNull('recorded_at')
+                ->whereIn('project_id', $customer->projects()->select('id'))
+                ->latest('updated_at')->get() : [],
+            'warrantyInvoices' => $customer ? \App\Models\InvoiceDraft::whereNotNull('recorded_at')
+                ->whereIn('project_id', Project::where('user_id',$customer->id)->select('id'))
+                ->latest('recorded_at')->get(['id','project_id','estimate_id','label','lines','amount_cents','gross_cents',
+                    'credit_cents','credit_label','warranty_cents','recorded_at']) : [],
+            'statuses' => Project::STATUSES,
+            'notice' => session('work_notice'),
+        ])->toResponse($request);
+        $page->headers->set('Cache-Control', 'private, no-store');
+
+        return $page;
+    }
+
+    public function printInvoice(Request $request, string $kind, int $id): Response
+    {
+        $covered = $kind === 'covered';
+        $query = $covered ? \App\Models\InvoiceDraft::whereNotNull('recorded_at') : \App\Models\Payment::query();
+        $invoice = $query->with('project.customer')->findOrFail($id);
+        $project = $invoice->project;
+        abort_unless($request->user()->is_admin || $project->user_id === $request->user()->id, 404);
+        $reference = sprintf('SS-%s-%06d', $covered ? 'NC' : 'INV', $invoice->id);
+        return response()->view('invoice', compact('invoice','project','covered','reference'))
+            ->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex');
+    }
+
+    public function sensitiveData(Request $request, Project $project): \Illuminate\Http\JsonResponse
+    {
+        if ($request->isMethod('GET')) {
+            return response()->json(['note' => $project->admin_notes]);
+        }
+
+        abort_unless($request->isJson(), 415);
+        $validator = validator($request->json()->all(), ['note' => 'present|nullable|string|max:4000']);
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Invalid note.'], 422);
+        }
+        $project->admin_notes = $validator->validated()['note'];
+        $project->save();
+
+        return response()->json(['saved' => true]);
+    }
+
+    public function details(Request $request, Project $project): RedirectResponse
+    {
+        $data = $request->validate([
+            'start_date' => 'present|nullable|date_format:Y-m-d',
+        ]);
+        $project->forceFill($data)->save();
+
+        return $this->customerPage($project->user_id, 'Project details saved.');
+    }
+
+    public function createProject(Request $request): RedirectResponse
+    {
+        $inquiry = $request->input('inquiry');
+        if ($inquiry !== null) {
+            $request->validate(['inquiry' => 'integer|min:1', 'user_id' => 'required|integer|min:1']);
+            abort_unless(DB::table('inquiries')->where('id', $inquiry)->where('user_id', $request->integer('user_id'))->exists(), 404);
+        }
+        $project = $this->workflow->createProject($request->validate([
+            'user_id' => 'required|integer|min:1',
+            'title' => 'required|string|max:160',
+            'request_id' => 'required|uuid',
+        ]));
+
+        return to_route('work', ['customer' => $project->user_id, 'project' => $project->id, 'inquiry' => $inquiry])
+            ->with('work_notice', 'Project created.');
+    }
+
+    public function sendEstimate(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'request_id' => 'nullable|uuid',
+            'user_id' => 'required|integer|min:1',
+            'inquiry_id' => 'nullable|integer|min:1',
+            'project_id' => 'nullable|integer|min:1',
+            'title' => 'required|string|max:160',
+            'scope' => 'required|string|max:4000',
+            'terms' => 'required|string|max:4000',
+            'amount' => 'required|string',
+            ...\App\Services\ServiceLines::RULES,
+            'lines.*.warranty' => 'sometimes|boolean|declined',
+            'due_date' => 'required|date_format:Y-m-d|after_or_equal:today',
+        ]);
+
+        $estimate = $this->workflow->sendEstimate($data);
+
+        return to_route('work', ['customer' => $estimate->user_id, 'project' => $estimate->project_id])
+            ->with('work_notice', 'Estimate available to the customer.');
+    }
+
+    public function decide(Request $request, int $estimate): RedirectResponse
+    {
+        abort_if($request->user()->is_admin, 403);
+        $data = $request->validate(['decision' => 'required|in:accepted,declined']);
+        $this->workflow->decide($request->user()->id, $estimate, $data['decision']);
+
+        return to_route('work')->with('work_notice', 'Estimate '.$data['decision'].'.');
+    }
+
+    public function updateProject(Request $request, int $project): RedirectResponse
+    {
+        $data = $request->validate([
+            'request_id' => 'nullable|uuid',
+            'status' => ['required', Rule::in(Project::STATUSES)],
+            'body' => 'required|string|max:4000',
+        ]);
+        $project = $this->workflow->updateProject($project, $data);
+
+        return $this->customerPage($project->user_id, 'Project update posted.');
+    }
+
+    public function requestPayment(Request $request, int $project): RedirectResponse
+    {
+        $data = $request->validate([
+            'request_id' => 'nullable|uuid',
+            'label' => 'required|string|max:100',
+            'amount' => 'required|string',
+            ...\App\Services\ServiceLines::RULES,
+            ...\App\Services\InvoiceCredit::RULES,
+            'estimate_id' => 'nullable|integer|min:1',
+            'draft_id' => 'nullable|required_with:draft_version|integer|min:1',
+            'draft_version' => 'nullable|required_with:draft_id|integer|min:1',
+            'tax_jurisdiction' => 'required|string|max:100',
+            'tax_treatment' => 'required|in:taxable,nontaxable,exempt,no_collection,mixed',
+            'tax_basis' => 'required|string|min:5|max:500',
+            'tax_amount' => 'required|string|regex:/^[0-9]{1,8}([.][0-9]{1,2})?$/D',
+            'tax_confirmed' => 'required|accepted',
+            'invoice_url' => ['required', 'string', 'max:2048', 'url:https', 'regex:~^https://invoice\.stripe\.com/i/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:[?#][^\s]*)?$~D'],
+        ], ['invoice_url.regex' => 'Use a hosted Stripe invoice URL beginning with https://invoice.stripe.com/i/.']);
+        unset($data['tax_confirmed']);
+        $data['tax_reviewer_id'] = $request->user()->id;
+        $project = $this->workflow->requestPayment($project, $data);
+
+        return $this->customerPage($project->user_id, 'Payment request added.');
+    }
+
+    public function markPaid(int $payment): RedirectResponse
+    {
+        $project = $this->workflow->markPaid($payment);
+
+        return $this->customerPage($project->user_id, 'Payment recorded.');
+    }
+
+    private function customerPage(int $id, string $notice): RedirectResponse
+    {
+        return to_route('work', ['customer' => $id])->with('work_notice', $notice);
+    }
+}

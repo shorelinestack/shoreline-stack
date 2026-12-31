@@ -1,0 +1,126 @@
+<script setup>
+import { computed } from 'vue'
+import { Head, Link, useForm } from '@inertiajs/vue3'
+import { ArrowLeft, ArrowUpRight, LockKeyhole } from 'lucide-vue-next'
+import OrganizationForm from './OrganizationForm.vue'
+
+const props = defineProps(['customer', 'summary', 'tab', 'records', 'notice'])
+const customer = computed(() => props.customer)
+const path = '/admin/customers/' + props.customer.id
+const work = '/work?customer=' + props.customer.id
+const tabs = ['overview', 'inquiries', 'estimates', 'projects', 'billing', 'notes', 'activity']
+const profile = useForm({
+  name: props.customer.name, email: props.customer.email, phone: props.customer.phone ?? '',
+  is_active: props.customer.is_active
+})
+const notes = useForm({ admin_notes: props.customer.admin_notes ?? '' })
+const money = cents => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+const date = value => value ? new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'
+const metrics = computed(() => [
+  ['Inquiries', props.summary.inquiries, 'inquiries'],
+  ['Pending estimates', props.summary.pending, 'estimates'],
+  ['Active projects', props.summary.active, 'projects'],
+  ['Unpaid invoices', money(props.summary.due), 'billing'],
+  ['Paid to date', money(props.summary.paid), 'billing']
+])
+function destination(row) {
+  if (props.tab === 'inquiries' || row.event === 'Inquiry received') return '/admin/inquiries/' + row.id
+  const project = props.tab === 'projects' ? row.id : row.project_id
+  return project ? work + '&project=' + project : work
+}
+</script>
+
+<template>
+  <Head :title="customer.name + ' | Customers'"/>
+  <main class="wrap py-8">
+    <Link class="inline-flex items-center gap-2 text-sm" href="/admin?view=customers"><ArrowLeft :size="16"/> Customers</Link>
+    <div class="flex flex-wrap justify-between items-center gap-4 my-5">
+      <div>
+        <h1>{{customer.organization?.name || customer.name}}</h1>
+        <small>Customer #{{customer.id}} · {{customer.is_active ? 'Active' : 'Inactive'}} · Joined {{date(customer.created_at)}}</small>
+      </div>
+      <Link :href="work" class="btn small">Open workspace <ArrowUpRight :size="16"/></Link>
+    </div>
+    <div class="metrics">
+      <Link v-for="[label, value, key] in metrics" :key="label" :href="path+'?tab='+key">
+        <small>{{label}}</small><strong>{{value}}</strong>
+      </Link>
+    </div>
+    <nav aria-label="Customer sections">
+      <Link v-for="key in tabs" :key="key" :href="path+'?tab='+key" :aria-current="tab===key ? 'page' : undefined">{{key}}</Link>
+    </nav>
+    <p v-if="notice" role="status">{{notice}}</p>
+    <div :class="{overview:tab==='overview'}">
+      <div v-if="tab==='overview'">
+        <form class="panel" @submit.prevent="profile.patch(path,{preserveScroll:true})">
+          <h2>Contact & access</h2>
+          <label>Name<input v-model="profile.name" maxlength="100" required></label>
+          <label>Email<input v-model="profile.email" type="email" maxlength="254" required></label>
+          <small v-if="profile.email!==customer.email" class="warning">Changing email signs the customer out and resets their password. They’ll need to use Forgot password.</small>
+          <label>Phone<input v-model="profile.phone" type="tel" maxlength="40"></label>
+          <label>Account access<select v-model="profile.is_active"><option :value="true">Active</option><option :value="false">Inactive</option></select></label>
+          <small v-if="customer.is_active&&!profile.is_active" class="warning">Saving will sign the customer out and block sign-in.</small>
+          <small>{{customer.email_verified_at?'Email verified':'Email unverified'}} · {{summary.paired?'Authenticator paired':'No authenticator paired'}}</small>
+          <div role="alert" v-for="(error,field) in profile.errors" :key="field">{{error}}</div>
+          <button class="btn small justify-self-start" :disabled="profile.processing">Save changes</button>
+        </form>
+        <OrganizationForm :key="customer.organization?.id ?? 'individual'" :customer-id="customer.id" :organization="customer.organization" :company="customer.company"/>
+      </div>
+      <form v-if="tab==='notes'" class="panel" @submit.prevent="notes.patch(path+'/notes',{preserveScroll:true})">
+        <h2 class="flex gap-2 items-center"><LockKeyhole :size="18"/>Private notes</h2>
+        <label>Only administrators can read these notes.<textarea v-model="notes.admin_notes" rows="8" maxlength="4000"/></label>
+        <div v-if="notes.errors.admin_notes" role="alert">{{notes.errors.admin_notes}}</div>
+        <button class="btn small justify-self-start" :disabled="notes.processing">Save notes</button>
+      </form>
+      <section v-else class="panel">
+        <div class="flex justify-between gap-2 items-center">
+          <h2 class="capitalize">{{tab==='overview'?'Recent activity':tab}}</h2>
+          <Link v-if="tab==='overview'" :href="path+'?tab=activity'" class="text-sm">View all →</Link>
+        </div>
+        <Link class="entry" v-for="row in records.data" :key="(row.event||tab)+row.id" :href="destination(row)">
+          <div v-if="row.event"><small>{{date(row.occurred_at)}} · {{row.event}}</small><strong>{{row.title}}</strong></div>
+          <div v-else-if="tab==='inquiries'">
+            <small>INQ-{{String(row.id).padStart(5,'0')}} · {{row.type}} · {{date(row.created_at)}}</small>
+            <strong class="line-clamp-2">{{row.message}}</strong>
+          </div>
+          <div v-else>
+            <strong>{{row.title}}</strong>
+            <small v-if="tab==='billing'">{{row.label}} · {{row.paid_at?'Paid '+date(row.paid_at):'Issued '+date(row.created_at)}}</small>
+            <small v-else>#{{row.id}} · Target {{date(row.due_date)}}</small>
+          </div>
+          <div v-if="!row.event" class="text-right">
+            <strong v-if="row.amount_cents!=null">{{money(row.amount_cents)}}</strong>
+            <small class="capitalize">{{row.status?.replaceAll('_',' ') || (row.paid_at?'Paid':'Unpaid')}}</small>
+          </div>
+          <ArrowUpRight :size="17" class="shrink-0"/>
+        </Link>
+        <p v-if="!records.data.length">No {{tab==='overview'?'activity':tab==='billing'?'invoices':tab}} yet.</p>
+        <div v-if="tab!=='overview'" class="flex gap-4">
+          <Link v-if="records.prev_page_url" :href="records.prev_page_url">← Previous</Link>
+          <Link v-if="records.next_page_url" :href="records.next_page_url">Next →</Link>
+        </div>
+      </section>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+main{overflow-wrap:anywhere}
+h1{font-size:clamp(1.9rem,4vw,2.8rem);margin:0 0 6px}
+h2{font-size:1.3rem;margin:0}
+.metrics,.overview{display:grid;gap:12px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.overview{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:start;gap:20px}
+.panel,.metrics a{padding:20px;background:var(--paper);border-radius:16px;border:1px solid var(--line)}
+.metrics a{padding:14px}.metrics a:hover{border-color:var(--sea)}
+.metrics strong{font-size:1.25rem;color:var(--ink)}
+small{display:block}
+nav{display:flex;flex-wrap:wrap;gap:12px 22px;padding:22px 0;margin-bottom:20px;border-bottom:1px solid var(--line);text-transform:capitalize}
+form.panel{grid-template-columns:minmax(0,1fr);max-width:none}
+.entry{display:flex;gap:10px;align-items:center;padding:16px 0}
+.entry+.entry{border-top:1px solid var(--line)}
+.entry>div:first-child{flex:1;min-width:0}
+.entry strong{color:var(--ink)}.entry:hover strong{color:var(--sea)}
+.warning{color:var(--alert)}
+@media(max-width:1120px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.overview{grid-template-columns:minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics a:last-child{grid-column:1/-1}.entry svg{display:none}}
+</style>

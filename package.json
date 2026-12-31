@@ -1,12 +1,22 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
     "private": true,
+    "license": "UNLICENSED",
     "type": "module",
     "scripts": {
+        "test": "npm run build && node ops/php-tests.mjs && npm run test:browser",
+        "test:browser": "playwright test",
+        "stripe:listen": "node ops/stripe-listen.mjs",
+        "staging": "node ops/staging.mjs",
+        "staging:admin": "node ops/staging.mjs --admin-only",
+        "staging:seed": "node ops/staging.mjs --seed-preview",
+        "mailpit": "node ops/mailpit.mjs",
+        "portfolio": "concurrently -k -n restaurant,api,inventory \"php -d extension=pdo_sqlite -d extension=sqlite3 -S 127.0.0.1:8171 -t private/wordpress\" \"private\\api-env\\Scripts\\python.exe -m uvicorn main:app --app-dir demos/stockflow-api --host 127.0.0.1 --port 8172\" \"php -S 127.0.0.1:8173 -t demos/stockflow-web/public\"",
         "build": "vite build",
         "dev": "vite"
     },
     "devDependencies": {
+        "@playwright/test": "^1.66.1",
         "@tailwindcss/vite": "^4.3.5",
         "axios": "^1.11.0",
         "concurrently": "^9.0.1",

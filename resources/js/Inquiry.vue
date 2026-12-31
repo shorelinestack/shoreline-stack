@@ -1,0 +1,198 @@
+<script setup>
+import { computed, nextTick, ref, watch } from 'vue'
+import { Head, Link, useForm } from '@inertiajs/vue3'
+import { ArrowLeft, CalendarClock, FilePlus2, History, LockKeyhole, Mail, Send, UserPlus } from 'lucide-vue-next'
+
+const props = defineProps(['inquiry', 'accounts', 'statuses', 'history', 'simulatedMail', 'mailpit', 'notice'])
+const endpoint = computed(() => '/admin/inquiries/' + props.inquiry.id)
+const number = computed(() => 'INQ-' + String(props.inquiry.id).padStart(5, '0'))
+const label = value => value.charAt(0).toUpperCase() + value.slice(1).replaceAll('_', ' ')
+const date = value => new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z')
+  .toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }) + ' ET'
+const delivery = {
+  submitted: 'Submitted to mail provider', simulated: 'Simulated · no email sent',
+  failed: 'Failed to send', pending: 'Pending',
+}
+const assigned = computed(() => props.accounts.find(person => person.id === props.inquiry.user_id))
+const match = computed(() => props.accounts.find(person => person.email.toLowerCase() === props.inquiry.email.toLowerCase()))
+const settings = useForm({ status: '', user_id: null })
+const customer = useForm({})
+const reply = useForm({ subject: '', body: '', request_id: '' })
+const note = useForm({ body: '', request_id: '' })
+const busy = computed(() => [settings, customer, reply, note].some(form => form.processing))
+const writingNote = ref(false)
+function syncSettings() {
+  settings.defaults({ status: props.inquiry.status, user_id: props.inquiry.user_id })
+  settings.reset()
+  settings.clearErrors()
+  customer.clearErrors()
+}
+function freshDraft(form) {
+  form.reset()
+  form.clearErrors()
+  form.request_id = crypto.randomUUID()
+  if (form === reply) form.subject = 'Your Shoreline Stack inquiry · ' + number.value
+}
+watch(() => props.inquiry.id, () => {
+  syncSettings()
+  freshDraft(note)
+  freshDraft(reply)
+  writingNote.value = false
+}, { immediate: true })
+function save() {
+  if (!busy.value) settings.patch(endpoint.value, { preserveScroll: true, onSuccess: syncSettings })
+}
+function createCustomer() {
+  if (!busy.value) customer.post(endpoint.value + '/customer', { preserveScroll: true, onSuccess: syncSettings })
+}
+function submit(form) {
+  if (busy.value) return
+  form.post(endpoint.value + (form === note ? '/notes' : '/reply'), {
+    preserveScroll: true, onSuccess: () => freshDraft(form),
+  })
+}
+function reuse(entry) {
+  reply.subject = entry.subject
+  reply.body = entry.body
+  writingNote.value = false
+  nextTick(() => document.getElementById('reply-body')?.focus())
+}
+</script>
+
+<template>
+  <Head :title="number + ' | Shoreline Stack'" />
+  <main class="wrap py-10">
+    <Link class="row back" href="/admin?view=inquiries"><ArrowLeft :size="16"/> All inquiries</Link>
+    <div class="row spread title">
+      <div class="row"><h1>{{ number }}</h1><span class="pill">{{ label(inquiry.status) }}</span></div>
+      <Link v-if="assigned?.is_active && !settings.isDirty" class="btn small"
+            :href="'/work?customer=' + assigned.id + '&inquiry=' + inquiry.id">
+        <FilePlus2 :size="17"/> Create estimate
+      </Link>
+    </div>
+    <div class="columns">
+      <section class="card request">
+        <div class="row spread">
+          <span class="kicker">{{ label(inquiry.type) }}</span>
+          <small>{{ date(inquiry.created_at) }}</small>
+        </div>
+        <h2>{{ inquiry.name }}</h2>
+        <a :href="'mailto:' + encodeURIComponent(inquiry.email).replace('%40','@')">{{ inquiry.email }}</a>
+        <p class="copy">{{ inquiry.message }}</p>
+        <div v-if="inquiry.preferred_at" class="row hint">
+          <CalendarClock :size="18"/> Requested {{ date(inquiry.preferred_at) }} via {{ inquiry.platform }}
+        </div>
+      </section>
+
+      <div class="side">
+        <form data-testid="inquiry-settings" @submit.prevent="save">
+          <h2>Manage inquiry</h2>
+          <label>Status
+            <select v-model="settings.status" :disabled="busy">
+              <option v-for="status in statuses" :key="status" :value="status">{{ label(status) }}</option>
+            </select>
+          </label>
+          <label>Assign to customer
+            <select v-model="settings.user_id" :disabled="busy" @change="customer.clearErrors()">
+              <option :value="null">Unassigned</option>
+              <option v-for="person in accounts" :key="person.id" :value="person.id" :disabled="!person.is_active">
+                {{ person.organization?.name || person.name }} · {{ person.email }}{{ person.is_active ? '' : ' (inactive)' }}
+              </option>
+            </select>
+          </label>
+          <small v-if="!settings.user_id && match">An account exists for {{ match.email }}. Select it above to link this inquiry.</small>
+          <small v-else-if="!settings.user_id">Link a customer to start an estimate.</small>
+          <small v-else-if="!settings.isDirty && assigned">{{ assigned.name }} · {{ assigned.email }}</small>
+          <small v-for="error in {...settings.errors, ...customer.errors}" :key="error" role="alert">{{ error }}</small>
+          <button class="btn small" :disabled="busy">Save changes</button>
+          <button v-if="!inquiry.user_id && !match && !settings.user_id" type="button"
+                  class="btn secondary small" :disabled="busy || settings.isDirty" @click="createCustomer">
+            <UserPlus :size="16"/> Create customer
+          </button>
+          <small v-if="settings.isDirty">Save to use the updated details.</small>
+          <Link v-else-if="assigned" :href="'/admin/customers/' + assigned.id">View customer →</Link>
+        </form>
+      </div>
+
+      <section class="card composer">
+        <div class="row modes">
+          <button class="row" :aria-pressed="!writingNote" @click="writingNote = false"><Mail :size="17"/> Reply by email</button>
+          <button class="row" :aria-pressed="writingNote" @click="writingNote = true"><LockKeyhole :size="16"/> Add note</button>
+        </div>
+        <form v-show="!writingNote" data-testid="inquiry-reply" @submit.prevent="submit(reply)">
+          <small>To <strong>{{ inquiry.email }}</strong></small>
+          <label>Subject<input v-model="reply.subject" maxlength="200" required :disabled="busy"></label>
+          <label>Message<textarea id="reply-body" v-model="reply.body" rows="5" maxlength="10000" required :disabled="busy"/></label>
+          <small v-for="error in reply.errors" :key="error" role="alert">{{ error }}</small>
+          <div class="row spread">
+            <small v-if="mailpit">Local preview only. <a href="http://127.0.0.1:8025/" target="_blank" rel="noopener">Open Mailpit inbox ↗</a></small>
+            <small v-else-if="simulatedMail">Simulation only. No email will be sent.</small>
+            <button class="btn small" :disabled="busy || !reply.body.trim() || !reply.subject.trim()"><Send :size="16"/> Send email</button>
+          </div>
+        </form>
+        <form v-show="writingNote" data-testid="inquiry-note" @submit.prevent="submit(note)">
+          <small>Only administrators can read these notes.</small>
+          <label>Internal note<textarea v-model="note.body" rows="5" maxlength="10000" required :disabled="busy"/></label>
+          <small v-for="error in note.errors" :key="error" role="alert">{{ error }}</small>
+          <button class="btn small" :disabled="busy || !note.body.trim()">Save note</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Activity</h2>
+        <ol>
+          <li v-for="entry in history" :key="entry.id">
+            <component :is="entry.type === 'reply' ? Mail : entry.type === 'note' ? LockKeyhole : History" :size="18"/>
+            <div class="row spread">
+              <strong>{{ entry.type === 'reply' ? 'Email reply' : entry.type === 'note' ? 'Internal note' : 'Inquiry updated' }}</strong>
+              <small>{{ date(entry.created_at) }}</small>
+            </div>
+            <small>{{ entry.author }}<template v-if="entry.recipient"> → {{ entry.recipient }}</template></small>
+            <small v-if="entry.delivery" :class="{ failed: entry.delivery === 'failed' }">{{ delivery[entry.delivery] }}</small>
+            <strong v-if="entry.subject">{{ entry.subject }}</strong>
+            <p class="copy">{{ entry.body }}</p>
+            <button v-if="entry.delivery === 'failed' && !reply.body" :disabled="busy" @click="reuse(entry)">Copy to reply</button>
+          </li>
+          <li v-if="inquiry.admin_notes"><LockKeyhole :size="18"/><strong>Earlier internal notes</strong><p class="copy">{{ inquiry.admin_notes }}</p></li>
+          <li class="row spread"><Mail :size="18"/><strong>Inquiry received</strong><small>{{ date(inquiry.created_at) }}</small></li>
+        </ol>
+      </section>
+    </div>
+    <div v-if="notice" :key="notice + history[0]?.id" class="hint notice" role="status">{{ notice }}</div>
+  </main>
+</template>
+
+<style scoped>
+main{overflow-wrap:anywhere;font-size:15px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spread{justify-content:space-between}
+.back{width:fit-content;font-size:14px}
+.title{margin:16px 0 24px}
+h1{margin:0;font-size:clamp(30px,4vw,44px)}
+h2{margin:0;font-size:22px}
+.pill,.hint{color:var(--sea);background:var(--sky);font-weight:750;border-radius:10px;padding:10px 14px;font-size:14px}
+.pill{border-radius:20px;padding:4px 12px;font-size:13px}
+.columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,33%);gap:20px;align-items:start}
+.side{grid-column:2;grid-row:1/4}
+.card,form{border-radius:16px;border:1px solid var(--line);padding:clamp(16px,2vw,26px);background:var(--paper)}
+form{grid-template-columns:minmax(0,1fr);font-size:14px}
+.request h2{margin:16px 0 4px;font-size:26px}
+.copy{white-space:pre-wrap;margin:10px 0 0}
+.request .copy{border-top:1px solid var(--line);margin-top:18px;padding-top:18px;color:var(--ink)}
+.hint{margin-top:18px}
+.modes{gap:18px;border-bottom:1px solid var(--line)}
+.modes button{font-size:14px;color:var(--text);border-bottom:2px solid transparent;padding-bottom:12px;gap:6px}
+.modes [aria-pressed=true]{color:var(--sea);border-color:var(--sea)}
+.composer form{border:none;padding:16px 0 0;gap:12px}
+.composer .btn{margin-left:auto}
+button:disabled{opacity:.55;cursor:default}
+ol{margin-top:20px}
+li{position:relative;padding:0 0 24px 30px;margin-left:10px;border-left:1px solid var(--line)}
+li:last-child{border-color:transparent;padding-bottom:0}
+li>svg{position:absolute;top:0;left:-15px;background:var(--sky);color:var(--sea);border-radius:50%;width:30px;height:30px;padding:6px}
+.failed{color:var(--alert);font-weight:750}
+.notice{position:fixed;bottom:16px;right:4%;max-width:min(92%,420px);border:1px solid var(--line);box-shadow:0 3px 18px #0a30731a;pointer-events:none;animation:fade .3s 6s forwards}
+@keyframes fade{to{opacity:0;visibility:hidden}}
+@media(max-width:1000px){.columns{grid-template-columns:minmax(0,1fr);gap:14px}.side{grid-column:auto;grid-row:auto}}
+@media(max-width:390px){.modes{gap:10px}.modes button{font-size:13px}}
+</style>
