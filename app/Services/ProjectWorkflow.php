@@ -238,8 +238,8 @@ final class ProjectWorkflow
             if ($data['amount_cents'] - $data['tax_cents'] > $remaining) {
                 throw ValidationException::withMessages(['amount' => 'This invoice exceeds the unbilled project balance.']);
             }
-            $project->checkInvoiceEstimate($data['estimate_id'], $data['amount_cents'] - $data['tax_cents']);
-            $data['lines'] = ServiceLines::snapshot($data['lines']);
+            $data['lines'] = ServiceLines::snapshot($data['lines'], $project);
+            $project->checkInvoiceEstimate($data['estimate_id'], $data['amount_cents'] - $data['tax_cents'], $data['lines'] ?? []);
             if ($draft && ($draft->payment_id || $draft->lines != $data['lines'])) {
                 throw ValidationException::withMessages(['draft_id'=>'This draft was invoiced or its services changed. Review again.']);
             }

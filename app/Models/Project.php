@@ -44,16 +44,40 @@ class Project extends Model
         return $this->hasMany(ProjectUpdate::class)->orderByDesc('id');
     }
 
-    public function checkInvoiceEstimate(?int $estimateId, int $subtotal): void
+    // Apply any invoice-wide credit to the last lines first. Tax never consumes estimate value.
+    private static function allocations(?int $id, int $net, array $lines): array
     {
-        if ($estimateId === null) return;
-        $estimate = $this->estimates()->where('status', 'accepted')->find($estimateId);
-        $issued = $this->payments()->where('estimate_id', $estimateId)
-            ->sum(\Illuminate\Support\Facades\DB::raw('amount_cents - COALESCE(tax_cents, 0)'));
-        if (!$estimate || $subtotal > $estimate->amount_cents - $issued) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'estimate_id' => 'Choose an approved estimate on this project with enough unbilled value.',
-            ]);
+        if (!array_column($lines, 'estimate_id')) return $id ? [$id=>$net] : [];
+        $amounts = [];
+        foreach ($lines as $line) {
+            $key = $line['estimate_id'] ?? null;
+            if (!$key || ($id && $key !== $id)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['estimate_id'=>'Assign every service to its selected estimate.']);
+            }
+            $part = min($net, $line['subtotal_cents']);
+            $amounts[$key] = ($amounts[$key] ?? 0) + $part;
+            $net -= $part;
+        }
+        return $amounts;
+    }
+
+    public function checkInvoiceEstimate(?int $estimateId, int $subtotal, array $lines = []): void
+    {
+        $requested = self::allocations($estimateId, $subtotal, $lines);
+        if (!$requested) return;
+        $balances = $this->estimates()->where('status','accepted')->whereIn('id',array_keys($requested))
+            ->pluck('amount_cents','id')->all();
+        foreach ($this->payments()->get(['estimate_id','amount_cents','tax_cents','lines']) as $payment) {
+            foreach (self::allocations($payment->estimate_id, $payment->amount_cents - ($payment->tax_cents ?? 0), $payment->lines ?? []) as $key=>$amount) {
+                if (isset($balances[$key])) $balances[$key] -= $amount;
+            }
+        }
+        foreach ($requested as $key=>$amount) {
+            if ($amount > ($balances[$key] ?? -1)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'estimate_id' => 'Choose an approved estimate on this project with enough unbilled value.',
+                ]);
+            }
         }
     }
 

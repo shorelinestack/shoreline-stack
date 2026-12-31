@@ -19,11 +19,19 @@ final class ServiceLines
         'lines.*.description' => 'nullable|string|max:250',
     ];
 
+    public const INVOICE_RULES = [
+        ...self::RULES,
+        'lines.*' => 'array:service_id,quantity,rate,description,warranty,estimate_id',
+        'lines.*.estimate_id' => 'sometimes|integer|min:1',
+        'lines.*.service_id' => 'required|integer|min:0',
+    ];
+
     // Compare the submitted financial terms on a retry, even after the service is retired.
     public static function inputs(array $lines): array
     {
         return array_map(static fn ($line) => [
             'service_id' => (int) $line['service_id'],
+            ...(isset($line['estimate_id']) ? ['estimate_id'=>(int)$line['estimate_id']] : []),
             'quantity' => ((float)$line['quantity'] == (int)$line['quantity'] ? (int)$line['quantity'] : (float)$line['quantity']),
             'warranty' => (bool) ($line['warranty'] ?? false),
             'description' => $line['description'] ?? null,
@@ -55,13 +63,27 @@ final class ServiceLines
         return $lines;
     }
 
-    public static function snapshot(?array $lines): ?array
+    public static function snapshot(?array $lines, ?\App\Models\Project $project = null): ?array
     {
         if (!$lines) return null;
         $catalog = DB::table('service_catalog')->whereIn('id', array_column($lines, 'service_id'))
             ->where('active', true)->orderBy('id')->sharedLock()->get(['id','name','code','unit'])->keyBy('id');
+        $ids = array_unique(array_column($lines, 'estimate_id'));
+        $offers = $ids && $project ? $project->estimates()->where('status','accepted')->whereIn('id',$ids)->get()->keyBy('id') : collect();
         foreach ($lines as $index => $line) {
             $service = $catalog->get($line['service_id']);
+            if (isset($line['estimate_id'])) {
+                $offer = $offers->get($line['estimate_id']);
+                if (!$offer) {
+                    throw ValidationException::withMessages(['estimate_id'=>'Select approved estimates from this project.']);
+                }
+                // A fixed quote or a remaining balance has no catalog item.
+                if ($line['service_id'] === 0) {
+                    $service = (object)['name'=>$offer->title, 'code'=>'EST-'.$offer->id, 'unit'=>'fixed'];
+                } elseif ($original = collect($offer->lines)->firstWhere('service_id', $line['service_id'])) {
+                    $service = (object)$original;
+                }
+            }
             if (!$service) {
                 throw ValidationException::withMessages(["lines.$index.service_id" => 'Choose an active service.']);
             }

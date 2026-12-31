@@ -55,6 +55,36 @@ final class InvoiceDraftTest extends TestCase
         return $project;
     }
 
+    public function test_combined_draft_tracks_each_estimate_after_edits_and_prevents_overbilling(): void
+    {
+        $this->actingAs($this->admin);
+        $first = $this->project->estimates()->sole();
+        $second = $first->replicate();
+        $second->request_id = (string) Str::uuid();
+        $second->save();
+        $draft = $this->draft();
+        $draft['lines'][0]['estimate_id'] = $first->id;
+        $draft['lines'][1]['estimate_id'] = $second->id;
+        $draft['lines'][1]['service_id'] = 0;
+        $this->post(self::WEB, $draft)->assertSessionHasNoErrors();
+        $row = $this->project->invoiceDrafts()->sole();
+        $draft['lines'][0]['quantity'] = 1;
+        $draft['lines'][1]['rate'] = '70.01';
+        $this->patch(self::WEB.'/'.$row->id, ['version'=>1,'lines'=>$draft['lines']])->assertSessionHasNoErrors();
+        $this->post('/work/projects/'.$this->project->id.'/payments', $this->invoice($row->id,2,$draft))->assertSessionHasNoErrors();
+        $this->assertSame(12001, Payment::sole()->amount_cents);
+        $this->project->checkInvoiceEstimate($first->id,35001);
+        $this->project->checkInvoiceEstimate($second->id,33000);
+        $more = $this->draft();
+        $more['lines'] = [['estimate_id'=>$second->id,'service_id'=>0,'rate'=>'330.01','quantity'=>1]];
+        $this->post(self::WEB, $more)->assertSessionHasErrors('estimate_id');
+        $other = $this->projectFor($this->owner);
+        $more['lines'][0]['estimate_id'] = $other->estimates()->sole()->id;
+        $this->post(self::WEB, $more)->assertSessionHasErrors('estimate_id');
+        $this->get('/work?customer='.$this->owner->id.'&project='.$this->project->id)
+            ->assertInertia(fn (Assert $page)=>$page->has('projects',1)->has('estimates',2)->has('customers',0));
+    }
+
     private function draft(): array
     {
         return [

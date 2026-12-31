@@ -208,7 +208,7 @@ final class WorkTest extends TestCase
     {
         $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
         $id = Estimate::sole()->id;
-        $this->actingAs($this->owner)->post("/work/estimates/$id/decision", ['decision' => 'accepted'])->assertRedirect('/work');
+        $this->actingAs($this->owner)->post("/work/estimates/$id/decision", ['decision' => 'accepted'])->assertRedirect('/work?view=estimates&project='.Project::sole()->id);
 
         return Project::sole();
     }
@@ -219,8 +219,8 @@ final class WorkTest extends TestCase
         $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
         $estimate = Estimate::sole();
         $path = "/work/estimates/$estimate->id/decision";
-        $this->actingAs($this->owner)->post($path, ['decision'=>'declined'])->assertRedirect('/work');
-        $this->post($path, ['decision'=>'declined'])->assertRedirect('/work');
+        $this->actingAs($this->owner)->post($path, ['decision'=>'declined'])->assertRedirect('/work?view=estimates&project='.$estimate->project_id);
+        $this->post($path, ['decision'=>'declined'])->assertRedirect('/work?view=estimates&project='.$estimate->project_id);
         $this->post($path, ['decision'=>'accepted'])->assertSessionHasErrors('decision');
         $this->assertSame('declined', $estimate->refresh()->status);
         $this->assertDatabaseCount('projects', 1);
@@ -299,7 +299,7 @@ final class WorkTest extends TestCase
     {
         Event::fake([WorkChanged::class]);
         $project = $this->acceptOffer();
-        $this->post("/work/estimates/{$project->estimates->sole()->id}/decision", ['decision' => 'accepted'])->assertRedirect('/work');
+        $this->post("/work/estimates/{$project->estimates->sole()->id}/decision", ['decision' => 'accepted'])->assertRedirect('/work?view=estimates&project='.$project->id);
         $this->post("/work/estimates/{$project->estimates->sole()->id}/decision", ['decision' => 'declined'])->assertSessionHasErrors('decision');
         $this->assertDatabaseCount('projects', 1);
         $this->assertSame(40001, $project->estimates->sole()->amount_cents);
@@ -309,10 +309,10 @@ final class WorkTest extends TestCase
         $this->actingAs($this->admin);
         $url = '/work?customer='.$this->owner->id;
         foreach ([1, 2] as $try) {
-            $this->post("/work/projects/$project->id/updates", $update)->assertRedirect($url);
-            $this->post("/work/projects/$project->id/payments", $invoice)->assertRedirect($url);
+            $this->post("/work/projects/$project->id/updates", $update)->assertRedirect($url.'&project='.$project->id.'&tab=overview');
+            $this->post("/work/projects/$project->id/payments", $invoice)->assertRedirect($url.'&project='.$project->id.'&tab=invoices');
             $payment = Payment::sole();
-            $this->post("/work/payments/$payment->id/paid")->assertRedirect($url);
+            $this->post("/work/payments/$payment->id/paid")->assertRedirect($url.'&project='.$project->id.'&tab=invoices');
         }
         $this->assertNotNull($payment->refresh()->paid_at);
         $this->assertSame('in_progress', $project->refresh()->status);
@@ -358,14 +358,14 @@ final class WorkTest extends TestCase
         $this->post('/work/estimates', ['terms' => 'Different terms'] + $data)->assertSessionHasErrors('request_id');
         $this->post('/work/estimates', ['inquiry_id' => $id] + $this->offer())->assertSessionHasErrors('inquiry_id');
         $estimate = Estimate::sole();
-        $this->actingAs($this->owner)->post("/work/estimates/$estimate->id/decision", ['decision' => 'declined'])->assertRedirect('/work');
+        $this->actingAs($this->owner)->post("/work/estimates/$estimate->id/decision", ['decision' => 'declined'])->assertRedirect('/work?view=estimates&project='.$estimate->project_id);
         $this->post("/work/estimates/$estimate->id/decision", ['decision' => 'accepted'])->assertSessionHasErrors('decision');
         $this->assertDatabaseCount('projects', 1);
         $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'estimating']);
         $this->actingAs($this->admin)->post('/work/estimates', ['inquiry_id' => $id] + $this->offer())->assertSessionHasNoErrors();
         $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'estimate_sent']);
         $replacement = Estimate::where('status', 'pending')->sole();
-        $this->actingAs($this->owner)->post("/work/estimates/$replacement->id/decision", ['decision' => 'accepted'])->assertRedirect('/work');
+        $this->actingAs($this->owner)->post("/work/estimates/$replacement->id/decision", ['decision' => 'accepted'])->assertRedirect('/work?view=estimates&project='.$replacement->project_id);
         $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'converted']);
         $this->assertSame(4, DB::table('inquiry_history')->where('inquiry_id', $id)->count());
     }

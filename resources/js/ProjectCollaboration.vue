@@ -3,7 +3,8 @@ import { computed, nextTick, ref } from 'vue'
 import { useForm } from '@inertiajs/vue3'
 import { ArrowUpRight, CheckCircle2, Circle, Flag, Link2, MessageSquare } from 'lucide-vue-next'
 
-const props = defineProps({project: {type:Object, required:true}, isAdmin:Boolean, canEdit:Boolean})
+const emit = defineEmits(['discuss'])
+const props = defineProps({tab:String, project: {type:Object, required:true}, isAdmin:Boolean, canEdit:Boolean})
 const endpoint = computed(() => '/work/projects/' + props.project.id)
 const manage = computed(() => props.isAdmin && props.canEdit)
 const statuses = {
@@ -65,7 +66,8 @@ function saveMilestone() {
 }
 function discuss(item) {
   comment.milestone_id = item.id
-  commentInput.value?.focus()
+  emit('discuss')
+  nextTick(()=>commentInput.value?.focus())
 }
 function postComment() {
   if (!props.canEdit || comment.processing || !comment.body.trim()) return
@@ -82,7 +84,7 @@ function postComment() {
 
 <template>
   <section class="collaboration" data-testid="project-collaboration" aria-label="Project collaboration">
-    <div v-if="manage || destinations.length" class="links">
+    <div v-show="tab==='overview'" v-if="manage || destinations.length" class="links">
       <div class="line">
         <h3><Link2 :size="19" aria-hidden="true"/> Project links</h3>
         <a v-for="link in destinations" :key="link.label" :href="link.href" target="_blank" rel="noopener noreferrer">
@@ -100,8 +102,8 @@ function postComment() {
         <div v-for="(error,key) in links.errors" :key="key" role="alert">{{error}}</div>
       </form>
     </div>
-    <div class="columns">
-      <section aria-label="Milestones">
+    <div>
+      <section v-show="tab==='milestones'" aria-label="Milestones">
         <div class="line">
           <h3><Flag :size="19" aria-hidden="true"/> Milestones</h3>
           <small v-if="milestones.length">{{completed}} of {{milestones.length}} complete</small>
@@ -138,7 +140,7 @@ function postComment() {
           </div>
         </form>
       </section>
-      <section aria-label="Project discussion">
+      <section v-show="tab==='communication'" aria-label="Project discussion">
         <h3><MessageSquare :size="19" aria-hidden="true"/> Project discussion</h3>
         <form v-if="canEdit" data-testid="project-comment" aria-label="New project comment" @submit.prevent="postComment">
           <label>Topic<select name="milestone_id" v-model="comment.milestone_id" :disabled="comment.processing">

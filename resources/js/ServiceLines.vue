@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
 
-const props = defineProps({catalog: {type:Array, default:()=>[]}, form: {type:Object, required:true}, invoice:Boolean})
+const props = defineProps({estimates:{type:Array,default:()=>[]}, catalog: {type:Array, default:()=>[]}, form: {type:Object, required:true}, invoice:Boolean})
 const emit = defineEmits(['changed'])
 const panel = ref(null)
 const addButton = ref(null)
@@ -58,7 +58,7 @@ watch(total, cents => {
 
 async function add() {
   if (!props.form.lines.length) manual = props.form.amount
-  props.form.lines.push({service_id:'', quantity:1, rate:'', description:'', ...(props.invoice ? {warranty:false} : {})})
+  props.form.lines.push({...(props.estimates.length ? {estimate_id:props.estimates[0].id} : {}),service_id:'', quantity:1, rate:'', description:'', ...(props.invoice ? {warranty:false} : {})})
   emit('changed')
   await nextTick()
   panel.value?.querySelectorAll('select').item(props.form.lines.length - 1)?.focus()
@@ -104,6 +104,11 @@ function select(line, value) {
           <Trash2 :size="15" aria-hidden="true"/> Remove
         </button>
       </div>
+      <label v-if="estimates.length>1">Estimate
+        <select v-model="line.estimate_id" required>
+          <option v-for="e in estimates" :key="e.id" :value="e.id">#{{e.id}} · {{e.title}}</option>
+        </select>
+      </label>
       <label>Service
         <select :name="'lines.'+index+'.service_id'" :value="line.service_id" required @change="select(line,$event.target.value)">
           <option disabled value="">Choose a service</option>

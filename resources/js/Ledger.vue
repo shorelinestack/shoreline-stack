@@ -66,7 +66,7 @@ const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters
         <small>Warranty {{money.format(credits.warranty/100)}} · Other credits {{money.format(credits.other/100)}} · Across matching invoices</small>
       </div>
       <div class="panel">
-        <Link class="line" v-for="r in records.data" :key="r.status+'-'+r.id" :href="'/work?customer='+r.user_id+(r.project_id?'&project='+r.project_id:'')+(r.status==='draft'?'&draft='+r.id:'')">
+        <Link class="line" v-for="r in records.data" :key="r.status+'-'+r.id" :href="'/work?customer='+r.user_id+(r.project_id?'&project='+r.project_id:'')+(section==='projects'?'':'&tab='+(section==='estimates'?'estimates':'invoices'))+(r.status==='draft'?'&draft='+r.id:'')">
           <div><strong>{{r.title}}</strong><small>{{r.name}} · #{{r.status==='no_charge'?'NC-':''}}{{r.id}} {{r.label}}<template v-if="r.estimate_id"> · Estimate #{{r.estimate_id}}</template></small>
             <small v-if="Number(r.warranty_cents) || Number(r.credit_cents)">Service value {{money.format(r.gross_cents/100)}} · Covered {{money.format((Number(r.warranty_cents)+Number(r.credit_cents))/100)}}</small></div>
           <span class="capitalize">{{r.status.replaceAll('_',' ')}}</span>

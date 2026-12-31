@@ -19,3 +19,13 @@ if (Artisan::call('migrate', ['--force' => true]) !== 0) {
     throw new RuntimeException(Artisan::output());
 }
 User::factory()->create(['email' => 'admin@example.test', 'password' => 'OnlyForBrowserTests!', 'is_admin' => true]);
+
+$client = User::factory()->create(['email'=>'combined@example.test']);
+$project = $client->projects()->create(['title'=>'Combined billing example']);
+$client->projects()->create(['title'=>'Unrelated job']);
+foreach (['Design'=>25000, 'Setup'=>10000] as $title=>$amount) {
+    $project->estimates()->create([
+        'user_id'=>$client->id, 'title'=>$title, 'scope'=>$title.' scope',
+        'amount_cents'=>$amount, 'terms'=>'On delivery', 'due_date'=>today()->addMonth(),
+    ])->forceFill(['status'=>'accepted', 'decided_at'=>now()])->save();
+}

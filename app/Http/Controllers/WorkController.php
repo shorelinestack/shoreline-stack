@@ -65,8 +65,16 @@ class WorkController extends Controller
                 'notice' => session('work_notice'),
             ])->toResponse($request);
         }
+        $focus = $request->filled('project');
+        if ($focus) {
+            $request->validate(['project'=>'required|integer|min:1']);
+            abort_unless($customer && (!$inquiry || $inquiry->project_id == $request->integer('project')), 404);
+            $customers = [];
+        }
         $projects = $customer ? $customer->projects()
+                ->when($focus, fn ($q)=>$q->whereKey($request->integer('project')))
                 ->with(['updates', 'payments'])->latest('id')->get() : collect();
+        abort_if($focus && $projects->isEmpty(), 404);
         $ids = $projects->pluck('id');
         $milestones = DB::table('project_milestones')->whereIn('project_id', $ids)
             ->orderByRaw('due_date IS NULL')->orderBy('due_date')->orderBy('id')
@@ -90,13 +98,13 @@ class WorkController extends Controller
             'customers' => $customers,
             'customer' => $customer?->only($fields),
             'inquiry' => $inquiry,
-            'estimates' => $customer ? Estimate::where('user_id', $customer->id)->latest('id')->get() : [],
+            'estimates' => $customer ? Estimate::where('user_id', $customer->id)->whereIn('project_id',$ids)->latest('id')->get() : [],
             'projects' => $projects,
             'drafts' => $admin && $customer ? \App\Models\InvoiceDraft::whereNull('payment_id')->whereNull('cancelled_at')->whereNull('recorded_at')
-                ->whereIn('project_id', $customer->projects()->select('id'))
+                ->whereIn('project_id', $ids)
                 ->latest('updated_at')->get() : [],
             'warrantyInvoices' => $customer ? \App\Models\InvoiceDraft::whereNotNull('recorded_at')
-                ->whereIn('project_id', Project::where('user_id',$customer->id)->select('id'))
+                ->whereIn('project_id', $ids)
                 ->latest('recorded_at')->get(['id','project_id','estimate_id','label','lines','amount_cents','gross_cents',
                     'credit_cents','credit_label','warranty_cents','recorded_at']) : [],
             'statuses' => Project::STATUSES,
@@ -143,7 +151,7 @@ class WorkController extends Controller
         ]);
         $project->forceFill($data)->save();
 
-        return $this->customerPage($project->user_id, 'Project details saved.');
+        return $this->customerPage($project, 'Project details saved.');
     }
 
     public function linkProject(Request $request): RedirectResponse
@@ -194,7 +202,7 @@ class WorkController extends Controller
 
         $estimate = $this->workflow->sendEstimate($data);
 
-        return to_route('work', ['customer' => $estimate->user_id, 'project' => $estimate->project_id])
+        return to_route('work', ['customer' => $estimate->user_id, 'project' => $estimate->project_id, 'tab'=>'estimates'])
             ->with('work_notice', 'Estimate available to the customer.');
     }
 
@@ -213,7 +221,8 @@ class WorkController extends Controller
         }
         $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null);
 
-        return to_route('work')->with('work_notice', 'Estimate '.$data['decision'].'.');
+        return to_route('work', ['view'=>'estimates','project'=>Estimate::findOrFail($estimate)->project_id])
+            ->with('work_notice', 'Estimate '.$data['decision'].'.');
     }
 
     public function updateProject(Request $request, int $project): RedirectResponse
@@ -225,7 +234,7 @@ class WorkController extends Controller
         ]);
         $project = $this->workflow->updateProject($project, $data);
 
-        return $this->customerPage($project->user_id, 'Project update posted.');
+        return $this->customerPage($project, 'Project update posted.');
     }
 
     public function requestPayment(Request $request, int $project): RedirectResponse
@@ -234,7 +243,7 @@ class WorkController extends Controller
             'request_id' => 'nullable|uuid',
             'label' => 'required|string|max:100',
             'amount' => 'required|string',
-            ...\App\Services\ServiceLines::RULES,
+            ...\App\Services\ServiceLines::INVOICE_RULES,
             ...\App\Services\InvoiceCredit::RULES,
             'estimate_id' => 'nullable|integer|min:1',
             'draft_id' => 'nullable|required_with:draft_version|integer|min:1',
@@ -250,18 +259,18 @@ class WorkController extends Controller
         $data['tax_reviewer_id'] = $request->user()->id;
         $project = $this->workflow->requestPayment($project, $data);
 
-        return $this->customerPage($project->user_id, 'Payment request added.');
+        return $this->customerPage($project, 'Payment request added.');
     }
 
     public function markPaid(int $payment): RedirectResponse
     {
         $project = $this->workflow->markPaid($payment);
 
-        return $this->customerPage($project->user_id, 'Payment recorded.');
+        return $this->customerPage($project, 'Payment recorded.');
     }
 
-    private function customerPage(int $id, string $notice): RedirectResponse
+    private function customerPage(Project $project, string $notice): RedirectResponse
     {
-        return to_route('work', ['customer' => $id])->with('work_notice', $notice);
+        return to_route('work', ['customer'=>$project->user_id,'project'=>$project->id, 'tab'=>str_starts_with($notice,'Payment') ? 'invoices' : 'overview'])->with('work_notice', $notice);
     }
 }

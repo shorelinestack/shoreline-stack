@@ -92,7 +92,7 @@ class InvoiceDraftController extends Controller
         $api = $request->is('api/*');
         $rules = [
             'estimate_id'=>'nullable|integer|min:1',
-            ...ServiceLines::RULES,
+            ...ServiceLines::INVOICE_RULES,
             ...InvoiceCredit::RULES,
             'lines'=>($id ? 'sometimes' : 'required').'|array|list|min:1|max:25',
             'label'=>($id ? 'sometimes|' : '').'required|string|max:100',
@@ -145,7 +145,7 @@ class InvoiceDraftController extends Controller
                 }
                 return [$draft,$project->user_id];
             }
-            $lines = isset($data['lines']) ? ServiceLines::snapshot($inputs) : $draft->lines;
+            $lines = isset($data['lines']) ? ServiceLines::snapshot($inputs, $project) : $draft->lines;
             $amount = array_sum(array_column($lines,'subtotal_cents')) - $credit['credit_cents'];
             if ($amount < 0) {
                 throw ValidationException::withMessages(['credit_amount'=>'Credit cannot exceed the balance after warranty coverage.']);
@@ -154,7 +154,7 @@ class InvoiceDraftController extends Controller
             if ($amount > $project->remainingCents()) {
                 throw ValidationException::withMessages(['lines'=>'Draft exceeds the remaining pretax balance.']);
             }
-            $project->checkInvoiceEstimate($estimateId, $amount);
+            $project->checkInvoiceEstimate($estimateId, $amount, $lines);
             $draft ??= new InvoiceDraft(['project_id'=>$projectId,'request_id'=>$data['request_id']]);
             $draft->fill($credit + ['estimate_id'=>$estimateId,'version'=>($draft->version ?? 0)+1, 'source'=>$api?'api':'admin',
                 'label'=>$data['label'] ?? $draft->label, 'amount_cents'=>$amount, 'lines'=>$lines])->save();

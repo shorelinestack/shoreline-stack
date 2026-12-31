@@ -13,7 +13,7 @@ const warranty = computed(() => props.invoice.warranty_cents ?? props.lines.redu
     <ul>
       <li v-for="(line,index) in lines" :key="index">
         <div>
-          <b>{{line.name}}</b>
+          <b>{{line.name}}</b><small v-if="line.estimate_id">Estimate #{{line.estimate_id}}</small>
           <small v-if="line.description">{{line.description}}</small>
           <small>{{line.quantity}} {{units[line.unit]}}{{Number(line.quantity)===1?'':'s'}} × {{usd.format(line.rate_cents/100)}}</small>
           <small class="warranty" v-if="line.warranty">90-day warranty · Covered value {{usd.format(line.value_cents/100)}}</small>
