@@ -27,6 +27,7 @@ class WorkController extends Controller
 
         if ($admin) {
             $request->validate(['customer' => 'nullable|integer|min:1', 'inquiry' => 'nullable|integer|min:1']);
+            if ($request->routeIs('estimates.create')) $fields[] = 'phone';
             $customers = User::where('is_admin', false)->orderBy('name')->get($fields);
             $customer = $request->filled('customer') ? $customers->find($request->integer('customer')) : null;
             abort_if($request->filled('customer') && ! $customer, 404);
@@ -57,9 +58,9 @@ class WorkController extends Controller
                 'revision' => $revision,
                 'mode' => $link ? 'link' : ($request->routeIs('projects.create') ? 'project' : 'estimate'),
                 'customer' => $customer,
-                'customers' => $inquiry ? [] : $customers->where('is_active', true)->values(),
+                'customers' => $inquiry || ($customer && $request->routeIs('estimates.create')) ? [] : $customers->where('is_active', true)->values(),
                 'inquiry' => $inquiry,
-                'projects' => $customer?->projects()->where('status','!=','cancelled')->orderBy('title')->get(['id','title']) ?? [],
+                'projects' => $customer?->projects()->where('status','!=','cancelled')->orderBy('title')->get(['id','title','status','start_date']) ?? [],
                 'catalog' => $request->routeIs('estimates.create') ? DB::table('service_catalog')->where('active',true)
                     ->orderBy('name')->get(['id','code','name','unit','rate_cents','tax_note']) : [],
                 'notice' => session('work_notice'),
