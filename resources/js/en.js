@@ -53,6 +53,7 @@ export const projects = [
     features: [
       ['Application','PHP, Laravel, Vue.js & Inertia.js','We built the customer portal and admin dashboard with reusable Vue components. Laravel checks permissions and validates submissions, while Inertia connects each screen to the server.'],
       ['Deployment','CI/CD with GitHub Actions','We use automated testing, versioned releases, manual production approval, health checks and automatic rollback.'],
+      ['AI assistance','Model Context Protocol (MCP)','We built a local MCP integration so an AI assistant can prepare and revise invoice drafts. A person reviews and sends the invoice. The assistant cannot send it or collect payment.'],
       ['Customers','Individual & organization accounts','Customers can start as individuals and add company details later without losing their project history.'],
       ['Collaboration','Milestones, previews & feedback','Developers share progress, target dates and links to staging and production sites. Customers can review a preview and comment directly on the project.'],
       ['Billing','Estimates, invoices & credits','Customers can accept or decline estimates in the portal. Staff can itemize work and apply credits while keeping the original charges visible.'],
@@ -60,8 +61,7 @@ export const projects = [
       ['Automation','REST API for invoice drafts','An authenticated, versioned API lets authorized tools look up projects and services, then create or revise draft invoices for review.'],
       ['Integrations','Stripe webhooks','Stripe sends payment updates back to the application. We verify the signature and store the event payload encrypted for later review.'],
       ['Data protection','MySQL & encrypted project notes','The hosted site uses MySQL for customer and project records. Laravel encrypts sensitive project notes before saving them, separate from shared comments.'],
-      ['Account security','Email verification & two-factor authentication','Administrators can configure customer sign-in requirements, including email verification and one-time codes from an authenticator app.'],
-      ['AI assistance','Model Context Protocol (MCP)','We built a local MCP integration so an AI assistant can prepare and revise invoice drafts. A person reviews and sends the invoice. The assistant cannot send it or collect payment.']
+      ['Account security','Email verification & two-factor authentication','Administrators can configure customer sign-in requirements, including email verification and one-time codes from an authenticator app.']
     ],
     walkthrough: ['Visit Pricing and change the loyalty period to see the monthly rates update.', 'Open a quote request and see how the form captures the scope of your project.', 'Sign in to the client portal to review your requests and any projects shared with you.'],
     description:'See how we built a client portal and admin dashboard to manage inquiries, project feedback, estimates and billing.' },
