@@ -4,7 +4,7 @@ import { CheckCircle2, Mail, LockKeyhole } from 'lucide-vue-next'
 import logo from './mark.svg?raw'
 import OrganizationForm from './OrganizationForm.vue'
 
-const props = defineProps(['section', 'profile', 'status', 'email', 'token','organization'])
+const props = defineProps(['section', 'emailAvailable', 'profile', 'status', 'email', 'token','organization'])
 const titles = {profile: 'Your account', forgot: 'Forgot your password?', reset: 'Reset your password', changed: 'Password updated'}
 const details = useForm({
   name: props.profile?.name, email: props.profile?.email,
@@ -38,7 +38,8 @@ function submitRecovery() {
       <span v-if="profile.email_verified_at" class="flex gap-2 items-center"><CheckCircle2 :size="18"/> Email verified</span>
       <template v-else>
         <span class="flex gap-2 items-center"><Mail :size="18"/> Email awaiting verification</span>
-        <button :disabled="verification.processing" @click="verification.post('/email/verification-notification')">Resend link</button>
+        <small v-if="emailAvailable === false">Email verification is temporarily unavailable.</small>
+        <button v-else :disabled="verification.processing" @click="verification.post('/email/verification-notification')">Resend link</button>
       </template>
     </div>
     <OrganizationForm v-if="!$page.props.studio" :key="organization?.id??0" :organization="organization" :company="profile.company"/>

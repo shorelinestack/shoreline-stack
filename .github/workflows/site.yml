@@ -9,6 +9,8 @@ permissions:
   contents: read
 jobs:
   build:
+    env:
+      VITE_EMBER_DEMO_URL: ${{ vars.VITE_EMBER_DEMO_URL }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:

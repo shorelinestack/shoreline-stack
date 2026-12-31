@@ -16,6 +16,7 @@ class AccountController extends Controller
     {
         return Inertia::render('Accounts', [
             'section' => 'profile',
+            'emailAvailable' => \App\Services\CustomerSecurity::emailAvailable(),
             'organization' => $request->user()->organization()->first(),
             'profile' => $request->user()->only('name', 'email', 'phone', 'company', 'email_verified_at'),
             'status' => session('account_status'),
@@ -57,6 +58,9 @@ class AccountController extends Controller
 
     public function resend(Request $request): RedirectResponse
     {
+        if (!\App\Services\CustomerSecurity::emailAvailable()) {
+            return to_route('profile')->with('account_status', 'Email verification is temporarily unavailable.');
+        }
         if (! $request->user()->hasVerifiedEmail()) {
             $request->user()->sendEmailVerificationNotification();
         }

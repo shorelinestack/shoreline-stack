@@ -4,8 +4,9 @@ import { Head,Link } from '@inertiajs/vue3'
 import { CalendarDays,ArrowRight,Globe2,ShieldCheck,Tags,Handshake,Award,CodeXml,PanelsTopLeft,Wrench,Workflow,Server,MessagesSquare,Menu,X,Check,GitBranch } from 'lucide-vue-next'
 import { services,technology,steps,faq,plans,projects,testimonials } from './en'
 import Forms from './Forms.vue'
+import DemoButton from './DemoButton.vue'
 import logo from './mark.svg?raw'
-const props=defineProps(['appVersion','section','projectSlug','member','received','requests','reference'])
+const props=defineProps(['appVersion','emailAvailable','section','projectSlug','member','received','requests','reference'])
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})
 const project=computed(()=>projects.find(item=>item.slug===props.projectSlug))
 const menu=ref(false)
@@ -35,7 +36,7 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <nav :class="{open:menu}" @click="menu=false"><Link v-for="(label,key) in nav" :href="key==='home'?'/':'/'+key" :aria-current="(section===key || (project && key==='portfolio'))?'page':undefined">{{label}}</Link></nav>
 <div class="flex items-center gap-3">
 <select id="appearance" aria-label="Color mode" :value="appearance.mode" @change="appearance.select($event.target.value)"><option value="system">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
-<Link class="btn small" :href="member?'/portal':'/signup'">{{member?'Portal':'Sign up'}} <ArrowRight :size="16"/></Link>
+<Link class="btn small" :href="member?'/portal':'/signup'">{{member?'Account':'Sign up'}} <ArrowRight :size="16"/></Link>
 <button class="toggle" aria-label="Navigation" :aria-expanded="menu" @click="menu=!menu"><X v-if="menu"/><Menu v-else/></button>
 </div></div></header>
 <main>
@@ -56,7 +57,7 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
         <h1>{{project.title}}</h1>
         <p>{{project.summary}}</p>
         <div class="flex flex-wrap items-center gap-5 mt-6">
-          <a class="btn" v-if="project.url" :href="project.url">{{project.url==='/'?'Explore this site':'View demo'}} <ArrowRight :size="18"/></a>
+          <DemoButton :project="project" @preview="enlarge(project)" />
           <a :href="project.repo">View source</a>
           <a :href="project.download" download>Download ZIP</a>
         </div>
@@ -142,12 +143,12 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
         </Link>
         <button :aria-label="'Preview '+project.title" @click="enlarge(project)">Enlarge</button>
       </div>
-      <small>{{project.url?'Available now':'Source available'}}</small>
+      <small>{{project.url?'Available now':'Preview available'}}</small>
       <h3><Link :href="'/portfolio/'+project.slug">{{project.title}}</Link></h3><strong>{{project.stack}}</strong>
       <p>{{project.description}}</p>
-      <div class="flex flex-wrap gap-4 mt-auto">
+      <div class="flex flex-wrap items-center gap-4 mt-auto">
+        <DemoButton :project="project" @preview="enlarge(project)" />
         <Link :href="'/portfolio/'+project.slug">Project details →</Link>
-        <a v-if="project.url" :href="project.url">{{project.url==='/'?'Explore this site':'View demo'}} →</a>
         <a v-if="project.repo" :href="project.repo">View source</a>
         <a v-if="project.download" :href="project.download" download>Download ZIP</a>
         <Link :href="quote(project.title+' • Similar project')">Request something similar →</Link>
@@ -173,6 +174,6 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <section class="wrap block bio" v-if="section==='privacy'"><h2>Privacy</h2><p>We store account and contact details, inquiries, estimates, project updates and invoice records to manage your work. We use your email for account and project notifications. Hosted invoices open on Stripe, where you enter your payment details.</p><p>Session cookies keep you signed in and your browser stores your color preference. Please omit passwords, health information and sensitive customer data from requests.</p><Link href="/contact">Ask about your data →</Link></section>
 <section class="call" v-if="!project && !['login','signup','contact','portal','inbox'].includes(section)"><h2>What would you like to build?</h2><Link class="btn" :href="book">Request a free consultation <ArrowRight/></Link></section>
 </main>
-<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/portal':'/login'">{{member?'Portal':'Sign in'}}</Link><a href="/status">Status · v{{ appVersion }}</a></div></footer>
+<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/portal':'/login'">{{member?'Account':'Sign in'}}</Link><a href="/status">Status · v{{ appVersion }}</a></div></footer>
 </template>
 

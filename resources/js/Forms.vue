@@ -1,14 +1,14 @@
 <script setup>
 import {useForm,Link,router} from '@inertiajs/vue3'
 import {ref} from 'vue'
-const props=defineProps(['section','member','received','requests','reference'])
+const props=defineProps(['section','emailAvailable','member','received','requests','reference'])
 const params=new URLSearchParams(location.search)
 const contact=props.section==='contact'
 const signup=props.section==='signup'
 const times=Array.from({length:28},(_,i)=>String(8+Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00'))
 const day=ref(''),time=ref('10:00')
 const form=useForm(contact?{
-  name:props.member?.name||'',email:props.member?.email||'',message:params.get('service')?params.get('service')+' — ':'',
+  name:'',email:'',message:params.get('service')?params.get('service')+' — ':'',
   type:['consultation','support'].includes(params.get('type'))?params.get('type'):'quote',
   platform:'Google Meet',website:''
 }:{name:'',email:'',password:'',password_confirmation:''})
@@ -48,10 +48,11 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 <p v-if="contact">Email <a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a> or use this form. I aim to reply within 24 hours. You can request a quote or a call without an account.</p>
 <p v-else-if="signup">Track your requests in one place. Already registered? <Link href="/login">Sign in</Link></p>
 <p v-else>New here? <Link href="/signup">Create an account</Link></p>
-<form @submit.prevent="send">
+<p v-if="signup && emailAvailable === false">You can sign in right away. Email verification and password resets are temporarily unavailable. Save your password somewhere safe.</p>
+<form @submit.prevent="send" :autocomplete="contact?'off':undefined">
 <label v-if="contact">How can I help?<select v-model="form.type"><option value="quote">Project quote</option><option value="consultation">Free 30-minute video call</option><option value="support">Technical support</option></select></label>
-<label v-if="signup||contact">Name<input v-model="form.name" required maxlength="100" autocomplete="name"></label>
-<label>Email<input type="email" v-model="form.email" required autocomplete="email"></label>
+<label v-if="signup||contact">Name<input v-model="form.name" required maxlength="100" :autocomplete="contact?'off':'name'"></label>
+<label>Email<input type="email" v-model="form.email" required :autocomplete="contact?'off':'email'"></label>
 <template v-if="contact">
 <input hidden tabindex="-1" autocomplete="off" v-model="form.website">
 <template v-if="form.type==='consultation'">
@@ -64,7 +65,7 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 </template>
 <template v-else><label>Password<input type="password" required :minlength="signup?12:1" :autocomplete="signup?'new-password':'current-password'" v-model="form.password"></label>
 <label v-if="signup">Confirm password (12+ characters)<input type="password" required autocomplete="new-password" v-model="form.password_confirmation"></label></template>
-<Link v-if="section==='login'" href="/forgot-password">Forgot your password?</Link>
+<Link v-if="section==='login' && emailAvailable !== false" href="/forgot-password">Forgot your password?</Link>
 <div role="alert" v-for="error in form.errors">{{error}}</div>
 <button class="btn" :disabled="form.processing">{{contact?'Send request':signup?'Create account':'Sign in'}}</button>
 </form></template></section>

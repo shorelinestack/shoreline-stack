@@ -18,15 +18,29 @@ switch(){
     mv -Tf ".next-$$" current
 }
 probe(){
+    # Refresh PHP workers after either direction of the symlink switch.
+    sudo -n /usr/bin/systemctl reload php8.4-fpm.service || { echo "PHP-FPM reload failed"; return 1; }
+    for attempt in 1 2 3 4; do
+        sleep 1
+        check_origin && return 0
+        echo "Origin check $attempt failed"
+    done
+    return 1
+}
+check_origin(){
     local asset
     asset=$(php -r 'echo json_decode(file_get_contents("current/public/build/manifest.json"),true,512,JSON_THROW_ON_ERROR)["resources/js/app.js"]["file"];') || return 1
     [[ $asset =~ ^assets/app-[a-zA-Z0-9_-]+\.js$ ]] || return 1
     local origin=(--noproxy '*' -fsS --max-time 20 --resolve "$host:443:127.0.0.1")
-    curl "${origin[@]}" "https://$host/" -o "$base/shared/probe.html" &&
-        grep -q 'data-page=' "$base/shared/probe.html" &&
-        grep -Fq "/build/$asset" "$base/shared/probe.html" &&
-        curl "${origin[@]}" "https://$host/build/$asset" -o "$base/shared/probe.js" &&
-        cmp -s "current/public/build/$asset" "$base/shared/probe.js"
+    curl "${origin[@]}" "https://$host/" -o "$base/shared/probe.html" || return 1
+    grep -q 'data-page=' "$base/shared/probe.html" || { echo "Missing Inertia page"; return 1; }
+    if ! grep -Fq "/build/$asset" "$base/shared/probe.html"; then
+        echo "Expected /build/$asset. Observed:"
+        grep -Eo '/build/assets/app-[a-zA-Z0-9_-]+\.js' "$base/shared/probe.html" | sort -u || true
+        return 1
+    fi
+    curl "${origin[@]}" "https://$host/build/$asset" -o "$base/shared/probe.js" || return 1
+    cmp -s "current/public/build/$asset" "$base/shared/probe.js" || { echo "JavaScript content mismatch"; return 1; }
 }
 if [[ ${2:-} == rollback && -z ${SSH_ORIGINAL_COMMAND:-} ]]; then
     next=$(readlink previous)

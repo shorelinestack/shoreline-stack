@@ -35,6 +35,11 @@ export const faq = [
 export const plans = [['Starter',2,95],['Essential',5,225],['Professional',10,400],['Business',20,750]]
 
 const local = ['localhost','127.0.0.1'].includes(location.hostname)
+const liveDemos = {
+  'ember-oak': import.meta.env.VITE_EMBER_DEMO_URL || null,
+  'stockflow-api': 'https://api.shorelinestack.com/',
+  'stockflow-web': 'https://inventory.shorelinestack.com/',
+}
 export const projects = [
   { title: 'Shoreline Stack', stack: 'PHP · Laravel · Vue.js', url: '/', slug: 'shoreline-stack',
     packageLabel:'Small business website',
@@ -114,7 +119,7 @@ export const projects = [
   return {
     ...item,
     repo,
-    url: item.url || (local ? demo : null),
+    url: item.url || (local ? demo : liveDemos[item.slug]),
     download: repo + '/archive/refs/heads/main.zip'
   }
 })
