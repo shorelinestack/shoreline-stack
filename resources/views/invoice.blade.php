@@ -29,14 +29,14 @@ footer{margin-top:60px;border-top:1px solid #cedade;padding-top:12px}
     $gross = $invoice->gross_cents ?? ($invoice->amount_cents - $tax);
 @endphp
 <header><strong>Shoreline Stack</strong><button onclick="window.print()">Print or save PDF</button></header>
-<h1>Invoice {{ $reference }}</h1>
+<h1>{{ $paid ? 'Payment receipt' : 'Invoice' }} {{ $reference }}</h1>
 <small>{{ substr($covered ? $invoice->recorded_at : $invoice->created_at,0,10) }} · {{ $covered ? 'No charge' : ($paid ? 'Paid' : 'Unpaid') }} · USD</small>
 <p>Bill to <strong>{{ $project->customer->name }}</strong><br>
 Project #{{ $project->id }} · {{ $project->title }} @if($invoice->estimate_id) · Estimate #{{ $invoice->estimate_id }} @endif</p>
 <h2>{{ $invoice->label }}</h2>
 <table><thead><tr><th>Service</th><th>Units</th><th>Rate</th><th>Value</th></tr></thead><tbody>
 @forelse($invoice->lines ?? [] as $line)
-<tr><td>{{ $line['name'] }}<small>{{ $line['description'] ?? '' }}</small>
+<tr><td>{{ $line['name'] }}@if(!$invoice->estimate_id && isset($line['estimate_id']))<small>Estimate #{{ $line['estimate_id'] }}</small>@endif<small>{{ $line['description'] ?? '' }}</small>
 @if($line['warranty'] ?? false)<small>Warranty work</small>@endif</td>
 <td>{{ $line['quantity'] }} {{ $line['unit'] }}</td><td>{{ $money($line['rate_cents']) }}</td>
 <td>{{ $money($line['value_cents'] ?? $line['subtotal_cents']) }}</td></tr>

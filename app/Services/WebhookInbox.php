@@ -37,8 +37,24 @@ final class WebhookInbox
         }
     }
 
+    public static function reviewReason(string $type): ?string
+    {
+        // Keep exceptions visible until reconciled. A failed attempt can be retried,
+        // and a refund can be partial, so neither should automatically reverse payment.
+        return match ($type) {
+            'invoice.payment_failed' => 'Payment attempt failed. Check the latest invoice status in Stripe.',
+            'invoice.voided' => 'Invoice voided. Reconcile the outstanding balance before reissuing.',
+            'invoice.marked_uncollectible' => 'Invoice marked uncollectible. Review the project balance.',
+            'charge.refunded', 'refund.created', 'refund.updated', 'refund.failed' =>
+                'Check the refund status and amount in Stripe before adjusting the invoice.',
+            default => null,
+        };
+    }
+
     private function stripe(WebhookEvent $event): array
     {
+        $review = self::reviewReason($event->event_type);
+        if ($review !== null) return ['review', $review];
         if ($event->event_type !== 'invoice.paid') return ['ignored','Unsupported event type'];
         $data = json_decode($event->payload, true, 512, JSON_THROW_ON_ERROR);
         $invoice = $data['data']['object'] ?? [];

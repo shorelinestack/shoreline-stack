@@ -49,7 +49,7 @@ const localForms = new Map()
 const draft = computed(() => {
   const { id, status } = project.value
   if (!localForms.has(id)) localForms.set(id, {
-    generation: reactive({open:false, ids:[], chosen:[]}),
+    generation: reactive({open:false, ids:[], chosen:[], deposit:false, percent:30}),
     editing: reactive({ id: null, version: null, baseline: '' }),
     details: useForm({start_date: project.value.start_date ?? ''}),
     update: useForm({ status, body: '', request_id: crypto.randomUUID() }),
@@ -78,6 +78,7 @@ const stale = computed(() => {
 })
 function clearInvoice(state) {
   state.generation.open = false
+  state.generation.deposit = false
   state.generation.ids = []
   state.invoice.reset().clearErrors()
   state.invoice.request_id = crypto.randomUUID()
@@ -134,7 +135,29 @@ const invoiceCatalog = computed(()=>{
   }
   return [...items.values()]
 })
-const generatedLines = computed(()=>picks.value.flatMap(e=>{
+const depositEligible = computed(()=>picks.value.length>0 && picks.value.every(e=>estimateBalance(e)===e.amount_cents) && pickedTotal.value<=unbilled.value)
+const depositMode = computed(()=>depositEligible.value && draft.value.generation.deposit)
+const depositParts = computed(()=>{
+  const percent = draft.value.generation.percent
+  if (!depositMode.value || !Number.isInteger(percent) || percent<1 || percent>99) return []
+  // Round the cumulative share so the parts add up to the rounded invoice total.
+  let subtotal=0, allocated=0
+  return picks.value.map(e=>{
+    subtotal+=estimateBalance(e)
+    const target=Math.round(subtotal*percent/100)
+    const cents=target-allocated
+    allocated=target
+    return cents
+  })
+})
+const invalidDeposit = computed(()=>depositMode.value && (!depositParts.value.length ||
+  depositParts.value.some((part,i)=>part<1 || part>=estimateBalance(picks.value[i]))))
+const generatedTotal = computed(()=>depositMode.value ? depositParts.value.reduce((a,b)=>a+b,0) : pickedTotal.value)
+const generatedLines = computed(()=>picks.value.flatMap((e,index)=>{
+  if (depositMode.value) return invalidDeposit.value ? [] : [{
+    estimate_id:e.id,service_id:0,quantity:1,rate:(depositParts.value[index]/100).toFixed(2),
+    description:draft.value.generation.percent+'% deposit · '+e.title,warranty:false
+  }]
   const balance = estimateBalance(e)
   if (!e.lines?.length || balance!==e.amount_cents) return [{
     estimate_id:e.id, service_id:0, quantity:1, rate:(balance/100).toFixed(2),
@@ -147,9 +170,12 @@ function generateInvoice() {
   const {invoice,generation}=draft.value
   generation.ids=picks.value.map(e=>e.id)
   invoice.estimate_id=generation.ids.length===1 ? generation.ids[0] : null
-  invoice.label=(picks.value.length===1 ? picks.value[0].title : project.value.title).slice(0,100)
+  const label=picks.value.length===1 ? picks.value[0].title : project.value.title
+  const prefix=depositMode.value ? generation.percent+'% deposit · ' :
+    picks.value.every(e=>estimateBalance(e)<e.amount_cents) ? 'Remaining balance · ' : ''
+  invoice.label=(prefix+label).slice(0,100)
   invoice.lines=generatedLines.value.map(line=>({...line}))
-  invoice.amount=(pickedTotal.value/100).toFixed(2)
+  invoice.amount=(generatedTotal.value/100).toFixed(2)
   generation.open=true
 }
 onMounted(() => {
@@ -419,9 +445,20 @@ function submit(form, path) {
                     <input v-if="billable.length>1" type="checkbox" style="width:auto" v-model="draft.generation.chosen" :value="offer.id">
                     <span>#{{offer.id}} · {{offer.title}}</span><strong>{{money(estimateBalance(offer))}}</strong>
                   </label>
+                  <label v-if="depositEligible" class="choice">
+                    <input type="checkbox" style="width:auto" v-model="draft.generation.deposit">Invoice a deposit
+                  </label>
+                  <label v-if="depositMode">Deposit percentage
+                    <input type="number" min="1" max="99" step="1" v-model.number="draft.generation.percent">
+                  </label>
+                  <small v-if="invalidDeposit" role="alert">Choose a whole percentage from 1 to 99 that leaves at least one cent to bill on each estimate.</small>
+                  <div v-else-if="picks.length" class="choice">
+                    <strong>{{money(generatedTotal)}} before tax</strong>
+                    <span v-if="depositMode">{{money(pickedTotal-generatedTotal)}} left to invoice</span>
+                  </div>
                   <p v-if="generatedLines.length>25">Select fewer estimates to stay within 25 services.</p>
                   <p v-if="pickedTotal>unbilled">Only {{money(unbilled)}} remains on this project. Adjust the draft before saving.</p>
-                  <button type="button" class="btn small" :disabled="!picks.length || generatedLines.length>25" @click="generateInvoice">Generate invoice</button>
+                  <button type="button" class="btn small" :disabled="!picks.length || invalidDeposit || generatedLines.length>25" @click="generateInvoice">Generate invoice</button>
                   <small>Review and edit before saving. Nothing is sent automatically.</small>
                 </template>
                 <button type="button" class="btn small secondary" @click="draft.generation.open=true">Create manually</button>
@@ -511,7 +548,7 @@ function submit(form, path) {
               <div v-for="message in settlement.errors" role="alert">{{ message }}</div>
               <div v-for="invoice in invoices" :key="invoice.id" class="entry">
                 <div class="row"><strong>{{ invoice.label }}</strong><strong>{{ money(invoice.amount_cents) }}</strong></div>
-                <small>{{reference('INV',invoice.id)}} · <a :href="'/work/invoices/issued/'+invoice.id+'/print'" target="_blank" rel="noopener">Print invoice ↗</a></small>
+                <small>{{reference('INV',invoice.id)}} · <a :href="'/work/invoices/issued/'+invoice.id+'/print'" target="_blank" rel="noopener">{{invoice.paid_at ? 'Print receipt' : 'Print invoice'}} ↗</a></small>
                 <small v-if="invoice.estimate_id">Estimate #{{invoice.estimate_id}}</small>
                 <ServiceBreakdown :lines="invoice.lines" :invoice="invoice" />
                 <small v-if="invoice.tax_cents != null">Subtotal {{money(invoice.amount_cents-invoice.tax_cents)}} · Sales tax {{money(invoice.tax_cents)}}<template v-if="invoice.tax_jurisdiction"> · {{invoice.tax_jurisdiction}}</template></small>

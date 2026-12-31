@@ -41,16 +41,32 @@ class AdminController extends Controller
 
     public function webhooks(Request $request): Response
     {
-        $filters = $request->validate(['provider'=>'nullable|string|max:48','status'=>'nullable|in:processed,review,ignored,failed,received']);
+        $filters = $request->validate(['provider'=>'nullable|string|max:48','status'=>'nullable|in:processed,review,reviewed,ignored,failed,received']);
         $events = \App\Models\WebhookEvent::select(['id','provider','environment','event_type','event_id','status','deliveries','result','created_at','processed_at']);
         foreach ($filters as $key => $value) {
             if ($value) $events->where($key,$value);
         }
+        $records = $events->latest('id')->simplePaginate(25)->withQueryString();
+        $records->each(function ($event) {
+            $event->manual_review = $event->provider === 'stripe' && $event->status === 'review'
+                && \App\Services\WebhookInbox::reviewReason($event->event_type) !== null;
+        });
         return Inertia::render('Webhooks', [
-            'records'=>$events->latest('id')->simplePaginate(25)->withQueryString(),
+            'records'=>$records,
             'providers'=>\App\Models\WebhookEvent::distinct()->pluck('provider'),
             'filters'=>$filters, 'days'=>\App\Models\WebhookEvent::retention(),
         ]);
+    }
+
+    public function reviewWebhook(Request $request, int $id): RedirectResponse
+    {
+        $event = \App\Models\WebhookEvent::where('provider','stripe')->findOrFail($id);
+        abort_unless(\App\Services\WebhookInbox::reviewReason($event->event_type), 404);
+        $updated = $event->newQuery()->whereKey($id)->where('status','review')->whereNull('processed_at')
+            ->update(['status'=>'reviewed','processed_at'=>now(),
+                'result'=>'Reviewed by admin #'.$request->user()->id.'. No automatic balance adjustment.']);
+        abort_unless($updated, 409);
+        return back();
     }
 
     public function retryWebhook(int $id, \App\Services\WebhookInbox $inbox): RedirectResponse

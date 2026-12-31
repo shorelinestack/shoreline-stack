@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(AdminAccess::class)->prefix('admin')->controller(AdminController::class)->group(function () {
     Route::get('/webhooks', 'webhooks');
+    Route::post('/webhooks/{id}/review', 'reviewWebhook')->whereNumber('id');
     Route::post('/webhooks/{id}/retry', 'retryWebhook')->whereNumber('id');
     Route::post('/invoice-drafts/{id}/stripe-preview', [\App\Http\Controllers\InvoiceDraftController::class,'stripePreview'])
         ->whereNumber('id')->middleware('throttle:10,1');

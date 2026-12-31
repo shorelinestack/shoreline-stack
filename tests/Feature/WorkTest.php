@@ -60,8 +60,21 @@ final class WorkTest extends TestCase
         $wrong['data']['object']['amount_paid']=1;
         $send($wrong)->assertOk();
         $this->assertNull(Payment::sole()->paid_at);
+        foreach (['invoice.payment_failed','invoice.voided','invoice.marked_uncollectible'] as $index=>$type) {
+            $exception = ['id'=>'evt_exception_'.$index,'type'=>$type] + $data;
+            $exception['data']['object']['status'] = 'open';
+            $send($exception)->assertOk();
+            $this->assertDatabaseHas('webhook_events',['event_id'=>$exception['id'],'status'=>'review','processed_at'=>null]);
+        }
+        $this->assertNull(Payment::sole()->paid_at);
         $send($data)->assertOk();
         $send($data)->assertOk();
+        $refund = ['id'=>'evt_refund','type'=>'charge.refunded','livemode'=>false,'data'=>['object'=>[
+            'object'=>'charge','amount_refunded'=>2500,'livemode'=>false,
+        ]]];
+        $send($refund)->assertOk();
+        $send($refund)->assertOk();
+        $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_refund','status'=>'review','deliveries'=>2]);
         $send(['id'=>'evt_again'] + $data)->assertOk();
         $this->assertNotNull(Payment::sole()->paid_at);
         $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_demo','deliveries'=>2,'status'=>'processed']);
@@ -72,8 +85,16 @@ final class WorkTest extends TestCase
         $this->get('/admin/webhooks?provider=stripe&status=processed')->assertOk()->assertDontSee('private@example.test')
             ->assertInertia(fn ($page) => $page->has('records.data',1)->missing('records.data.0.payload'));
         $this->actingAs($this->owner)->get('/admin/webhooks')->assertForbidden();
+        $reviewPath = '/admin/webhooks/'.\App\Models\WebhookEvent::where('event_id','evt_refund')->sole()->id.'/review';
+        $this->withSession(['_token'=>'review-session'])->withHeader('X-CSRF-TOKEN','review-session');
+        $this->post($reviewPath)->assertForbidden();
+        $this->actingAs($this->admin)->post($reviewPath)->assertRedirect();
+        $this->post($reviewPath)->assertConflict();
+        $send($refund)->assertOk();
+        $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_refund','status'=>'reviewed','deliveries'=>3]);
+        $this->assertNotNull(Payment::sole()->paid_at);
         $this->travel(31)->days();
-        $this->assertEquals(2,\App\Models\WebhookEvent::pruneProcessed());
+        $this->assertEquals(3,\App\Models\WebhookEvent::pruneProcessed());
         $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_wrong','status'=>'review']);
     }
 

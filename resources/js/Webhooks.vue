@@ -5,6 +5,11 @@ const props=defineProps(['records','providers','filters','days'])
 const provider=ref(props.filters.provider || '')
 const status=ref(props.filters.status || '')
 const retry=useForm({})
+function review(event) {
+  if (window.confirm('Have you checked this event in Stripe? Marking it reviewed does not change any invoice or issue a refund.')) {
+    retry.post('/admin/webhooks/'+event.id+'/review',{preserveScroll:true})
+  }
+}
 const filter=()=>router.get('/admin/webhooks',{provider:provider.value||undefined,status:status.value||undefined})
 </script>
 <template>
@@ -12,13 +17,13 @@ const filter=()=>router.get('/admin/webhooks',{provider:provider.value||undefine
   <main class="wrap py-10">
     <Link href="/admin/settings">← Settings</Link>
     <h1>Webhook inbox</h1>
-    <p>Verified deliveries only. Encrypted payloads stay private. Processed and ignored events expire after {{days}} days. Unresolved events stay until reviewed.</p>
+    <p>Verified deliveries only. Encrypted payloads stay private. Processed, reviewed and ignored events expire after {{days}} days. Unresolved events stay until reviewed.</p>
     <div class="flex gap-4 flex-wrap items-end my-6">
       <label>Service<select v-model="provider" @change="filter">
         <option value="">All services</option><option v-for="p in providers" :key="p">{{p}}</option>
       </select></label>
       <label>Status<select v-model="status" @change="filter">
-        <option value="">All statuses</option><option v-for="s in ['received','processed','ignored','review','failed']" :key="s">{{s}}</option>
+        <option value="">All statuses</option><option v-for="s in ['received','processed','ignored','review','reviewed','failed']" :key="s">{{s}}</option>
       </select></label>
       <button class="btn small secondary" @click="router.reload()">Refresh</button>
     </div>
@@ -27,7 +32,8 @@ const filter=()=>router.get('/admin/webhooks',{provider:provider.value||undefine
         <small>{{new Date(e.created_at).toLocaleString()}} · Deliveries {{e.deliveries}} · {{e.event_id}}</small>
       </div>
       <div><strong class="capitalize">{{e.status}}</strong><small>{{e.result}}</small></div>
-      <button v-if="!e.processed_at" class="btn small" :disabled="retry.processing" @click="retry.post('/admin/webhooks/'+e.id+'/retry',{preserveScroll:true})">Retry</button>
+      <button v-if="e.manual_review" class="btn small" :disabled="retry.processing" @click="review(e)">Mark reviewed</button>
+      <button v-else-if="!e.processed_at" class="btn small" :disabled="retry.processing" @click="retry.post('/admin/webhooks/'+e.id+'/retry',{preserveScroll:true})">Retry</button>
     </article>
     <p v-if="!records.data.length">No matching deliveries.</p>
     <div class="flex gap-4 mt-4"><Link v-if="records.prev_page_url" :href="records.prev_page_url">Previous</Link><Link v-if="records.next_page_url" :href="records.next_page_url">Next</Link></div>
