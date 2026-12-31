@@ -1,6 +1,7 @@
 <script setup>
 import {ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
+import ScopeEditor from './ScopeEditor.vue'
 import ServiceLines from './ServiceLines.vue'
 
 const props = defineProps(['revision','mode','customer','customers','projects','catalog','inquiry','notice'])
@@ -28,6 +29,11 @@ const estimate = useForm({
     rate: (line.rate_cents/100).toFixed(2), description: line.description ?? ''
   })), request_id: crypto.randomUUID()
 })
+const scopeEditor = ref(null)
+function sendEstimate() {
+  if (!estimate.scope.trim()) return scopeEditor.value.open()
+  estimate.post('/work/estimates',{preserveState:'errors'})
+}
 const addingCustomer = ref(false)
 const nameInput = ref(null)
 const personForm = useForm({name:'', email:'', phone:'', title:'', start_date:'', production_url:'', preview_url:'', return_to:'work'})
@@ -106,7 +112,7 @@ function toggleCustomer() {
         <label v-if="projects.length" class="flex items-center gap-2"><input type="checkbox" style="width:auto" v-model="addEstimate">Add a new estimate for this request</label>
         <button class="btn" :disabled="!linkForm.project_id || linkForm.processing">Link project</button>
       </form>
-      <form v-else data-testid="estimate-form" @submit.prevent="estimate.post('/work/estimates',{preserveState:'errors'})">
+      <form v-else data-testid="estimate-form" @submit.prevent="sendEstimate">
           <label>Project for this estimate
             <select required name="project_id" v-model="estimate.project_id" :disabled="!!source || !!inquiry?.project_id">
               <option v-if="!inquiry?.project_id" :value="null">Choose an existing project</option>
@@ -115,7 +121,7 @@ function toggleCustomer() {
           </label>
           <Link v-if="!projects.length && !inquiry" :href="'/work/projects/create?customer='+customer.id">No projects yet. Create a project →</Link>
           <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
-          <label>Scope of work<textarea name="scope" v-model="estimate.scope" maxlength="4000" rows="3" required></textarea></label>
+          <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
           <ServiceLines :catalog="catalog" :form="estimate" />
           <div class="pair">
             <label>Amount (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
