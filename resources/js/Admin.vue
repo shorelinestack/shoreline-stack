@@ -8,6 +8,7 @@ const props = defineProps(['accounts', 'counts', 'filters', 'notice', 'records',
 const customers = computed(() => props.filters.view === 'customers')
 const metrics = [
   ['inquiries', 'New inquiries', Inbox, '/admin?view=inquiries&status=new'],
+  ['awaiting', 'Accepted · Awaiting conversion', FileText, '/admin/estimates?awaiting=1'],
   ['estimates', 'Pending estimates', FileText, '/admin/estimates?open=1'],
   ['projects', 'Active projects', BriefcaseBusiness, '/admin/projects?open=1'],
   ['payments', 'Unpaid invoices', ReceiptText, '/admin/invoices?open=1'],

@@ -42,6 +42,10 @@ const summary = computed(()=>{
 })
 const recordRows = computed(()=>{
   const rows = []
+  if (!focused.value && section.value==='estimates') {
+    for(const e of props.estimates.filter(e=>!e.project_id))
+      rows.push({href:'/work/estimates/'+e.id,note:'Estimate #'+e.id,cells:[e.title,'—',statusText(e.status),date(e.due_date),money(e.amount_cents)],sort:e.created_at})
+  }
   for (const p of props.projects) {
     const base = '/work?view='+section.value+'&project='+p.id+(props.isAdmin?'&customer='+props.customer.id:'')+(focused.value?'&within=1':'')+'&detail='
     if(section.value==='payments') {
@@ -77,7 +81,7 @@ const project = computed(() => props.projects.find(p => p.id === selected.value)
 const focused = computed(()=>!!project.value && new URL(page.url,location.origin).searchParams.has('project'))
 const openEstimates = computed(() => props.estimates.filter(e => e.status === 'pending' && e.project_id === project.value?.id))
 const history = computed(() => props.estimates.filter(e => e.project_id === project.value?.id && e.status !== 'pending'))
-const accepted = computed(() => history.value.filter(e => e.status === 'accepted'))
+const accepted = computed(() => history.value.filter(e => e.status === 'converted'))
 const target = computed(() => accepted.value.map(e => e.due_date).sort().at(-1))
 const projectName = id => props.projects.find(p => p.id === id)?.title
 function chooseProject(id) {
@@ -274,7 +278,7 @@ function toggleDecline(id) {
   decision.clearErrors()
 }
 function canRevisit(offer) {
-  return offer.status === 'declined' && project.value.status !== 'cancelled'
+  return offer.status === 'declined' && !['completed','cancelled'].includes(project.value.status)
     && props.estimates.find(item => item.project_id === offer.project_id)?.id === offer.id
 }
 const settlement = useForm({})
@@ -369,7 +373,7 @@ function submit(form, path) {
             </Link>
           </section>
       <div v-if="active==='estimates' && project" class="layout single">
-      <Link v-if="!detail && isAdmin && project && project.status!=='cancelled'" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&project='+project.id+(inquiry?.project_id===project.id?'&inquiry='+inquiry.id:'')">Add estimate</Link>
+      <Link v-if="!detail && isAdmin && project && !['completed','cancelled'].includes(project.status)" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&project='+project.id+(inquiry?.project_id===project.id?'&inquiry='+inquiry.id:'')">Add estimate</Link>
         <section>
           <h2 v-if="!detail"><FileText />{{ isAdmin ? 'Awaiting a decision' : 'Estimates for review' }}</h2>
           <p v-if="!detail && !openEstimates.length" class="placeholder">No estimates awaiting review.</p>
@@ -401,6 +405,7 @@ function submit(form, path) {
             <summary>Estimate history for {{ project.title }} ({{ shownHistory.length }})</summary>
             <div v-for="offer in shownHistory" :key="offer.id" class="entry">
               <div class="row"><strong>#{{ offer.id }} · {{ offer.title }}</strong><span class="badge">{{ offer.status }}</span></div>
+              <Link v-if="isAdmin && offer.status==='accepted'" class="btn small" :href="'/work/estimates/'+offer.id">Convert estimate</Link>
               <small>{{ money(offer.amount_cents) }} · {{ date(offer.due_date) }}</small>
               <p class="copy">{{ offer.scope }}</p>
               <ServiceBreakdown :lines="offer.lines" />
@@ -429,7 +434,16 @@ function submit(form, path) {
             <div><small>Unpaid invoices</small><strong>{{ money(outstanding) }}</strong></div>
           </div>
           <template v-if="active==='overview'">
-          <ServiceBreakdown v-for="offer in accepted"  :key="offer.id" :lines="offer.lines" :title="`Approved services · #${offer.id}`" />
+          <p v-if="project.description" class="copy">{{project.description}}</p>
+          <section v-if="project.tasks.length" aria-label="Project tasks">
+            <h2>Project tasks</h2>
+            <article v-for="(task,i) in project.tasks" :key="i">
+              <div class="row"><strong>{{task.title}}</strong><span>{{money(task.amount_cents)}}</span></div>
+              <p class="copy">{{task.description}}</p>
+              <small>{{statusText(task.status)}} · <Link :href="estimateUrl(task.estimate_id)">Estimate #{{task.estimate_id}}</Link></small>
+            </article>
+          </section>
+          <ServiceBreakdown v-for="offer in accepted" :key="offer.id" :lines="offer.lines" :title="`Approved services · #${offer.id}`" />
           <p v-if="project.start_date">Start date · {{ date(project.start_date) }}</p>
           <details v-if="isAdmin" :key="'details-'+project.id">
             <summary>Project schedule</summary>

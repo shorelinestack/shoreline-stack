@@ -26,6 +26,7 @@ final class NotifyWorkChange
         if ($recipient) {
             $projectEvent = in_array($event->type, ['milestone_updated','studio_comment','customer_comment'], true);
             $path = $projectEvent ? '/work?project='.$event->id.($studio ? '&customer='.$event->userId : '') : '/work';
+            if (str_starts_with($event->type, 'estimate_')) $path = '/work/estimates/'.$event->id;
             app(StudioMail::class)->send($recipient, $subject, 'Sign in to review the details in your workspace.', $path);
         }
     }

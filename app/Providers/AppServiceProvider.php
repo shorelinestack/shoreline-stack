@@ -25,12 +25,12 @@ class AppServiceProvider extends ServiceProvider
 
         \Inertia\Inertia::share('customerNav', function () {
             $user = request()->user();
-            return $user && !$user->is_admin && request()->is('profile', 'work', 'requests', 'requests/create')
+            return $user && !$user->is_admin && request()->is('profile', 'work', 'work/estimates/*', 'requests', 'requests/create')
                 ? $user->only('name') : null;
         });
         \Inertia\Inertia::share('studio', function () {
             $user = request()->user();
-            if (!$user?->is_admin || !request()->is('admin', 'admin/*', 'work', 'work/projects/create', 'work/projects/link', 'work/estimates/create', 'profile', 'requests', 'requests/create')) {
+            if (!$user?->is_admin || !request()->is('admin', 'admin/*', 'work', 'work/projects/create', 'work/projects/link', 'work/estimates/*', 'profile', 'requests', 'requests/create')) {
                 return null;
             }
             return [

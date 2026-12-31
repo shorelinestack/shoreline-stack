@@ -5,7 +5,7 @@ import RecordTable from './RecordTable.vue'
 import ScopeEditor from './ScopeEditor.vue'
 import ServiceLines from './ServiceLines.vue'
 
-const props = defineProps(['revision','mode','customer','customers','projects','catalog','inquiry','notice'])
+const props = defineProps(['savedDraft','revision','mode','customer','customers','projects','catalog','inquiry','notice'])
 const source = props.revision
 const title = source ? 'Revise estimate #'+source.id : {estimate:'Create estimate',project:'Create project',link:'Add to existing project'}[props.mode]
 const path = props.mode==='estimate' ? '/work/estimates/create' : '/work/projects/create'
@@ -18,17 +18,17 @@ function submitProject(form, url) {
 }
 const projectForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, title:'', request_id:crypto.randomUUID()})
 const linkForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, project_id:null})
-const projectId = source?.project_id ?? props.inquiry?.project_id ?? initialProject
+const projectId = props.savedDraft?.project_id ?? source?.project_id ?? props.inquiry?.project_id ?? initialProject
 const linkedProject = props.projects.find(p=>p.id===projectId)
 function estimateTitle() {
-  if (!linkedProject || !props.customer) return ''
+  if (!props.customer) return ''
   const name = props.customer.name.trim()
+  if (!linkedProject) return ('Estimate for '+name+(props.inquiry?' - INQ-'+String(props.inquiry.id).padStart(5,'0'):'')).slice(0,160)
   const project = linkedProject.title.trim()
   const subject = project.toLowerCase().startsWith(name.toLowerCase()) ? project : name+' – '+project
   return Array.from('Estimate for '+subject).slice(0,160).join('')
 }
 const defaultTitle = estimateTitle()
-const projectLink = id => path+'?customer='+props.customer.id+'&project='+id+(props.inquiry?'&inquiry='+props.inquiry.id:'')
 const estimate = useForm({
   revision_of: source?.id,
   project_id: projectId,
@@ -37,7 +37,9 @@ const estimate = useForm({
   lines: (source?.lines ?? []).map(line => ({
     service_id: Number(line.service_id), quantity: Number(line.quantity),
     rate: (line.rate_cents/100).toFixed(2), description: line.description ?? ''
-  })), request_id: crypto.randomUUID()
+  })), request_id: crypto.randomUUID(), version:0,
+  ...(props.savedDraft && {...props.savedDraft,scope:props.savedDraft.scope??'',terms:props.savedDraft.terms??'',
+    amount:props.savedDraft.amount??'',due_date:props.savedDraft.due_date??''})
 })
 const scopeEditor = ref(null)
 function sendEstimate() {
@@ -91,9 +93,7 @@ function toggleCustomer() {
           <details v-if="inquiry"><summary>Original request</summary><p class="whitespace-pre-wrap">{{inquiry.message}}</p></details>
         </section>
         <section v-else-if="customer.is_active">
-          <h2>Choose a project</h2>
-          <RecordTable title="Projects" :columns="['Project','Status']" :rows="projects.map(p=>({href:projectLink(p.id),cells:[p.title,p.status.replaceAll('_',' ')]}))"/>
-          <Link :href="'/work/projects/create?customer='+customer.id+(inquiry?'&inquiry='+inquiry.id:'')">New project →</Link>
+          <p>After acceptance, you can create a project or add this estimate to an open project.</p>
         </section>
       </template>
     </template>
@@ -154,7 +154,7 @@ function toggleCustomer() {
         <label v-if="projects.length" class="flex items-center gap-2"><input type="checkbox" style="width:auto" v-model="addEstimate">Add a new estimate for this request</label>
         <button class="btn" :disabled="!linkForm.project_id || linkForm.processing">Link project</button>
       </form>
-      <form v-else-if="linkedProject" data-testid="estimate-form" @submit.prevent="sendEstimate">
+      <form v-else data-testid="estimate-form" @submit.prevent="sendEstimate">
           <h2>Estimate</h2>
           <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
           <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
@@ -165,7 +165,8 @@ function toggleCustomer() {
           </div>
           <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
-          <button class="btn" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          <button type="button" class="btn secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
+          <button class="btn" :disabled="estimate.processing" >{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
       </form>
     </template>
     <p v-else-if="customer">This account is inactive.</p>

@@ -27,7 +27,7 @@ const active = computed(()=>{
     if(url.pathname.startsWith('/admin/'+section+'/')) return '/admin?view='+section
   }
   if(url.pathname.startsWith('/work/projects/')) return '/admin/projects'
-  if(url.pathname==='/work/estimates/create') return '/admin/estimates'
+  if(url.pathname.startsWith('/work/estimates/')) return page.props.customerNav?'/work?view=estimates':'/admin/estimates'
   if(url.pathname==='/work') return q.has('draft')?'/admin/invoices':q.has('detail') && q.get('tab')==='estimates'?'/admin/estimates':q.has('detail')?'/admin/invoices':'/admin/projects'
   if(url.pathname==='/admin' && url.searchParams.has('view')) return '/admin?view='+url.searchParams.get('view')
   return url.pathname
@@ -44,6 +44,8 @@ const trail=computed(()=>{
     else if(q.has('project')) current=page.props.projects?.[0]?.title
   } else if(pathname.startsWith('/admin/inquiries/')) current='INQ-'+String(page.props.inquiry.id).padStart(5,'0')
   else if(pathname.startsWith('/admin/customers/')) current=page.props.customer.name
+  else if(page.props.offer) current='Estimate #'+page.props.offer.id
+  else if(page.props.savedDraft) current='Edit draft'
   else if(pathname.startsWith('/work/')) current=page.props.mode==='link'?'Link project':page.props.revision?'Revise estimate':'Create'
   else if(pathname==='/requests' && q.has('id')) current='INQ-'+q.get('id').padStart(5,'0')
   return current?{label:section[0],href:section[1],current}:null

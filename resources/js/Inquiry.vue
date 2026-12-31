@@ -24,7 +24,7 @@ const starter = useForm({})
 const guest = computed(()=>!props.inquiry.user_id && !match.value)
 const canBegin = computed(()=>(guest.value || assigned.value?.is_active) && !props.hasEstimate &&
   !['closed','archived','spam','converted'].includes(props.inquiry.status) &&
-  (!props.inquiry.project_id || (props.linkedProject && props.linkedProject.status!=='cancelled')))
+  (!props.inquiry.project_id || (props.linkedProject && !['completed','cancelled'].includes(props.linkedProject.status))))
 function beginEstimate() {
   starter.transform(()=>guest.value ? {create_customer:true} : {user_id:assigned.value.id}).post('/work/inquiries/'+props.inquiry.id+'/estimate')
 }
@@ -156,20 +156,21 @@ function reuse(entry) {
             </div>
           </template>
           <p v-else-if="inquiry.project_id">Linked project unavailable.</p>
-          <p v-else-if="guest && canBegin">We’ll create a customer record for <strong>{{inquiry.name}}</strong> ({{inquiry.email}}), link a new project to this inquiry, and open an estimate with the title and scope filled in. Nothing is sent until you select Send estimate.</p>
+          <p v-else-if="guest && canBegin">We’ll create a customer record for <strong>{{inquiry.name}}</strong> ({{inquiry.email}}) and open an estimate with the title and scope filled in. Nothing is sent until you select Send estimate.</p>
           <p v-else-if="!assigned && match">This email matches an existing account. Confirm the customer using Link existing customer above before creating an estimate.</p>
           <p v-else-if="!assigned">No project linked yet.</p>
           <p v-else-if="!assigned.is_active">This customer account is inactive.</p>
-          <p v-else-if="canBegin">We’ll link a new project to this inquiry and open an estimate with the title and scope filled in for your review.</p>
+          <p v-else-if="canBegin">We’ll open an estimate with the title and scope filled in for your review.</p>
           <p v-else>No project linked yet.</p>
         </div>
         <small v-if="settings.isDirty">Save or cancel your changes to continue.</small>
         <div v-else class="row">
           <Link v-if="assigned && linkedProject" class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+linkedProject.id+'&inquiry='+inquiry.id">View project →</Link>
-          <button v-if="canBegin" class="btn small" :disabled="busy" @click="beginEstimate">
+          <Link v-if="estimateId && !linkedProject" class="btn small" :href="'/work/estimates/'+estimateId">View estimate →</Link>
+          <button v-if="canBegin"  class="btn small" :disabled="busy" @click="beginEstimate">
             <FilePlus2 :size="17"/> {{starter.processing?'Opening estimate…':'Create estimate'}}
           </button>
-          <Link v-if="assigned?.is_active && !inquiry.project_id" class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
+          <Link v-if="assigned?.is_active && !inquiry.project_id && !hasEstimate" class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
         </div>
         <small v-for="error in starter.errors" role="alert">{{error}}</small>
       </section>

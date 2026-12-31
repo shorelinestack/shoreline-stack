@@ -8,15 +8,15 @@ const policy=useForm({require_email:!!props.security?.require_email,require_totp
 const title=props.section[0].toUpperCase()+props.section.slice(1)
 const path='/admin/'+props.section
 const search=ref(props.filters?.q ?? '')
-const open=ref(props.filters?.open==='1')
+const open=ref(props.filters?.awaiting==='1'?'accepted':props.filters?.open==='1')
 const appearance=window.shorelineAppearance
 const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
 const dateLabel={payments:'Paid', invoices:'Issued',projects:'Target',estimates:'Target'}
-const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters?.drafts?1:undefined,open:open.value?'1':undefined})
+const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters?.drafts?1:undefined,awaiting:open.value==='accepted'?1:undefined,open:open.value===true?'1':undefined})
 function recordRow(r) {
   let href='/work?customer='+r.user_id+'&project='+r.project_id
   let note='#'+r.id
-  if(props.section==='estimates') href+='&tab=estimates&detail=estimate-'+r.id
+  if(props.section==='estimates') href=r.status==='draft'?'/work/estimates/create?draft='+r.id:'/work/estimates/'+r.id
   else if(props.section!=='projects'){
     const ref='SS-'+(r.status==='no_charge'?'NC':'INV')+'-'+String(r.id).padStart(6,'0')
     href+='&tab=invoices'+(r.status==='draft'?'&draft='+r.id:'&detail='+ref)
@@ -25,7 +25,7 @@ function recordRow(r) {
     if(r.estimate_id) note+=' · Estimate #'+r.estimate_id
     if(Number(r.warranty_cents)||Number(r.credit_cents)) note+=' · Service value '+money.format(r.gross_cents/100)+' · Covered '+money.format((Number(r.warranty_cents)+Number(r.credit_cents))/100)
   }
-  return {href,note,cells:[r.title,r.name,r.status.replaceAll('_',' '),r.date?.slice(0,10)||'—',money.format(r.amount_cents/100)]}
+  return {href,note,cells:[r.title,r.name,r.status.replaceAll('_',' '),r.date?.slice(0,10)||'—',r.amount_cents==null?'—':money.format(r.amount_cents/100)]}
 }
 </script>
 <template>
@@ -65,9 +65,11 @@ function recordRow(r) {
     <template v-else>
       <form @submit.prevent="filter" class="flex flex-wrap items-center gap-3">
         <input type="search" v-model="search" aria-label="Search records" placeholder="Customer or project" maxlength="100">
-        <Link v-if="section==='invoices'" :href="filters.drafts ? path : path+'?drafts=1'">{{filters.drafts?'Issued invoices':'Saved drafts'}}</Link>
+        <Link v-if="section==='estimates'" :href="filters.drafts ? path : path+'?drafts=1'">{{filters.drafts?'Sent estimates':'Saved drafts'}}</Link>
+        <Link v-if="section==='invoices'"  :href="filters.drafts ? path : path+'?drafts=1'">{{filters.drafts?'Issued invoices':'Saved drafts'}}</Link>
         <select v-if="section!=='payments' && !filters.drafts" aria-label="Status" v-model="open" @change="filter">
           <option :value="false">All statuses</option>
+          <option v-if="section==='estimates'" value="accepted">Accepted — Awaiting conversion</option>
           <option :value="true">{{ {estimates:'Pending',projects:'Active',invoices:'Unpaid'}[section] }}</option>
         </select>
         <button class="btn small">Search</button>

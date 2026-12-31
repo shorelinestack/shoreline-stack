@@ -32,7 +32,7 @@ class InquiryTest extends TestCase
         $this->url = '/admin/inquiries/'.$this->id;
     }
 
-    public function test_guest_estimate_creates_customer_and_project_once_and_requires_explicit_link_for_matches(): void
+    public function test_guest_estimate_creates_customer_only_and_requires_explicit_link_for_matches(): void
     {
         $this->actingAs($this->admin);
         $url = "/work/inquiries/$this->id/estimate";
@@ -50,11 +50,11 @@ class InquiryTest extends TestCase
         $this->assertFalse((bool) $customer->is_admin);
         $this->assertNull($customer->email_verified_at);
         $this->post($url, $data)->assertSessionHasErrors('user_id');
-        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'user_id'=>$customer->id,'project_id'=>$customer->projects()->sole()->id]);
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'user_id'=>$customer->id,'project_id'=>null]);
         $this->assertDatabaseCount('estimates', 0);
     }
 
-    public function test_begin_estimate_links_one_project_without_sending_and_reuses_it_on_retry(): void
+    public function test_begin_estimate_defers_project_creation_on_retry(): void
     {
         $owner = User::factory()->create(['name'=>'Robin Sample']);
         DB::table('inquiries')->where('id',$this->id)->update(['user_id'=>$owner->id]);
@@ -63,15 +63,13 @@ class InquiryTest extends TestCase
         $this->actingAs($owner)->post($url, $data)->assertForbidden();
         $this->actingAs($this->admin)->post($url, ['user_id'=>User::factory()->create()->id])->assertNotFound();
         $this->post($url, $data)->assertRedirect();
-        $project = $owner->projects()->sole();
-        $this->assertSame('Robin Sample - INQ-03388', $project->title);
         $this->post($url, $data)->assertRedirect(route('estimates.create', [
-            'customer'=>$owner->id, 'project'=>$project->id, 'inquiry'=>$this->id,
+            'customer'=>$owner->id, 'inquiry'=>$this->id,
         ]));
-        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'project_id'=>$project->id,'status'=>'estimating']);
-        $this->assertDatabaseCount('projects', 1);
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'project_id'=>null,'status'=>'estimating']);
+        $this->assertDatabaseCount('projects', 0);
         $this->assertDatabaseCount('estimates', 0);
-        $this->assertDatabaseCount('inquiry_history', 2);
+        $this->assertDatabaseCount('inquiry_history', 1);
     }
 
     public function test_only_admins_can_remove_notes_from_the_correct_inquiry(): void

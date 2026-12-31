@@ -45,7 +45,7 @@ final class ProjectCollaborationTest extends TestCase
             'terms' => 'On delivery', 'due_date' => today()->addMonth()->toDateString(),
             'amount_cents' => 20000, 'request_id' => (string) Str::uuid(),
         ]);
-        $estimate->forceFill(['status' => 'accepted', 'decided_at' => now()])->save();
+        $estimate->forceFill(['status' => 'converted', 'decided_at' => now()])->save();
 
         return $project;
     }

@@ -59,7 +59,7 @@ class CustomerTest extends TestCase
             $project = DB::table('projects')->insertGetId($owner + ['title' => $title]);
             $offer = $owner + ['project_id' => $project, 'title' => $title, 'scope' => 'Build', 'terms' => 'Fixed', 'due_date' => today(), 'amount_cents' => 20000];
             DB::table('estimates')->insert($offer);
-            $estimate = DB::table('estimates')->insertGetId($offer + ['status' => 'accepted', 'decided_at' => now()]);
+            $estimate = DB::table('estimates')->insertGetId($offer + ['status' => 'converted', 'decided_at' => now()]);
             foreach ([5000, 15000] as $amount) {
                 DB::table('payments')->insert([
                     'label' => $title, 'project_id' => $project, 'amount_cents' => $amount, 'created_at' => now(),
