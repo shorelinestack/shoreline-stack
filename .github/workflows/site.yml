@@ -82,6 +82,9 @@ jobs:
           git archive HEAD app artisan bootstrap composer.json composer.lock config database public resources routes storage | tar -x -C "$RUNNER_TEMP/site"
           cp -r public/build "$RUNNER_TEMP/site/public/"
           cd "$RUNNER_TEMP/site"
+          printf '{"version":"%s","build":"%s","built_at":"%s"}\n' \
+            "${GITHUB_REF_NAME#v}" "$(git -C "$GITHUB_WORKSPACE" rev-parse --short=12 HEAD)" \
+            "$(date -u +%FT%TZ)" > release.json
           composer install --no-dev --no-scripts --optimize-autoloader --prefer-dist --no-interaction
           test ! -e .env
           tar -czf "$RUNNER_TEMP/site.tgz" .

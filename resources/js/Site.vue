@@ -5,7 +5,7 @@ import { CalendarDays,ArrowRight,Globe2,ShieldCheck,Tags,Handshake,Award,CodeXml
 import { services,technology,steps,faq,plans,projects,testimonials } from './en'
 import Forms from './Forms.vue'
 import logo from './mark.svg?raw'
-const props=defineProps(['section','projectSlug','member','received','requests','reference'])
+const props=defineProps(['appVersion','section','projectSlug','member','received','requests','reference'])
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})
 const project=computed(()=>projects.find(item=>item.slug===props.projectSlug))
 const menu=ref(false)
@@ -173,6 +173,6 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <section class="wrap block bio" v-if="section==='privacy'"><h2>Privacy</h2><p>We store account and contact details, inquiries, estimates, project updates and invoice records to manage your work. We use your email for account and project notifications. Hosted invoices open on Stripe, where you enter your payment details.</p><p>Session cookies keep you signed in and your browser stores your color preference. Please omit passwords, health information and sensitive customer data from requests.</p><Link href="/contact">Ask about your data →</Link></section>
 <section class="call" v-if="!project && !['login','signup','contact','portal','inbox'].includes(section)"><h2>What would you like to build?</h2><Link class="btn" :href="book">Request a free consultation <ArrowRight/></Link></section>
 </main>
-<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/portal':'/login'">{{member?'Portal':'Sign in'}}</Link></div></footer>
+<footer><div class="wrap flex flex-wrap gap-5 items-center"><strong>© {{new Date().getFullYear()}} Shoreline Stack</strong><a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a><Link href="/faq">FAQ</Link><Link href="/privacy">Privacy</Link><Link :href="member?'/portal':'/login'">{{member?'Portal':'Sign in'}}</Link><a href="/status">Status · v{{ appVersion }}</a></div></footer>
 </template>
 

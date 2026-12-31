@@ -7,6 +7,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use App\Support\ConsultationSlot;
 
+Route::get('/status', [\App\Http\Controllers\StatusController::class, 'page']);
+
 require __DIR__.'/accounts.php';
 require __DIR__.'/inquiries.php';
 require __DIR__.'/customers.php';
@@ -67,6 +69,7 @@ Route::post('/requests', function(Request $request){
 
 Route::get('/portfolio/{slug}', function (Request $request, string $slug) {
     return Inertia::render('Site', [
+        'appVersion' => config('app.version'),
         'section' => 'project',
         'projectSlug' => $slug,
         'member' => $request->user()?->only('id','name','email','is_admin'),
@@ -83,6 +86,7 @@ Route::get('/{section?}',function(Request $request,string $section='home'){
     if ($section==='portal' && !Auth::check()) return redirect('/login');
     if (Auth::check() && in_array($section,['signup','login'])) return redirect('/portal');
     return Inertia::render('Site',[
+        'appVersion' => config('app.version'),
         'section'=>$section,
         'member'=>$request->user()?->only('id','name','email','is_admin'),
         'received'=>session('received'), 'reference'=>session('reference'),

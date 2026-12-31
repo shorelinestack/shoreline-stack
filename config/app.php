@@ -1,5 +1,10 @@
 <?php
 
+$manifest = dirname(__DIR__).'/release.json';
+$release = is_file($manifest)
+    ? json_decode(file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR)
+    : ['version' => '1.0.0-dev', 'build' => null, 'built_at' => null];
+
 return [
 
     /*
@@ -14,6 +19,9 @@ return [
     */
 
     'name' => env('APP_NAME', 'Laravel'),
+    'version' => $release['version'],
+    'build' => $release['build'],
+    'built_at' => $release['built_at'],
 
     /*
     |--------------------------------------------------------------------------
