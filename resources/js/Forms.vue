@@ -67,6 +67,6 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 <label v-if="signup">Confirm password (12+ characters)<input type="password" required autocomplete="new-password" v-model="form.password_confirmation"></label></template>
 <Link v-if="section==='login' && emailAvailable !== false" href="/forgot-password">Forgot your password?</Link>
 <div role="alert" v-for="error in form.errors">{{error}}</div>
-<button class="btn" :disabled="form.processing">{{contact?'Send request':signup?'Create account':'Sign in'}}</button>
+<button class="btn" :disabled="form.processing">{{form.processing ? (contact?'Sending…':signup?'Creating your account…':'Signing in…') : (contact?'Send request':signup?'Create account':'Sign in')}}</button>
 </form></template></section>
 </template>

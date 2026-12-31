@@ -13,8 +13,10 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [AccountController::class, 'update'])->middleware('throttle:10,1,profile:');
     Route::put('/profile/password', [PasswordController::class, 'update'])->middleware('throttle:5,1,change-password:');
     Route::redirect('/email/verify', '/profile')->name('verification.notice');
-    Route::get('/email/verify/{id}/{hash}', [AccountController::class, 'verify'])
+    Route::get('/email/verify/{id}/{hash}', [AccountController::class, 'verificationPage'])
         ->middleware(['signed', 'throttle:10,1,verify:'])->name('verification.verify');
+    Route::post('/email/verify/{id}/{hash}', [AccountController::class, 'verify'])
+        ->middleware(['signed', 'throttle:10,1,verify-submit:']);
     Route::post('/email/verification-notification', [AccountController::class, 'resend'])
         ->middleware('throttle:3,1,resend:')->name('verification.send');
 });

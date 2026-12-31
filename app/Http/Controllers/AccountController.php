@@ -49,6 +49,14 @@ class AccountController extends Controller
         return to_route('profile')->with('account_status', 'Profile saved.');
     }
 
+    public function verificationPage(EmailVerificationRequest $request): \Illuminate\Http\Response
+    {
+        return response()->view('verifying', [], 200, [
+            'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
+        ]);
+    }
+
     public function verify(EmailVerificationRequest $request): RedirectResponse
     {
         $request->fulfill();

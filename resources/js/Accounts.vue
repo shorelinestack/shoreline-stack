@@ -39,7 +39,7 @@ function submitRecovery() {
       <template v-else>
         <span class="flex gap-2 items-center"><Mail :size="18"/> Email awaiting verification</span>
         <small v-if="emailAvailable === false">Email verification is temporarily unavailable.</small>
-        <button v-else :disabled="verification.processing" @click="verification.post('/email/verification-notification')">Resend link</button>
+        <button v-else :disabled="verification.processing" @click="verification.post('/email/verification-notification')">{{verification.processing ? 'Sending…' : 'Resend link'}}</button>
       </template>
     </div>
     <OrganizationForm v-if="!$page.props.studio" :key="organization?.id??0" :organization="organization" :company="profile.company"/>

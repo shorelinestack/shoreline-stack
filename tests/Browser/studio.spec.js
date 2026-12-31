@@ -237,9 +237,14 @@ test('admin can enforce and pause customer verification without losing admin acc
   await admin.getByRole('button',{name:'Sign in'}).click()
   await expect(admin).toHaveURL(/\/portal$/)
   await admin.goto('/admin/settings')
+  await admin.route('**/admin/settings/security', async route => {
+    await new Promise(resolve => setTimeout(resolve, 600))
+    await route.continue()
+  })
   const save=async()=>{
     await admin.getByLabel('Confirm your admin password').fill(password)
     await admin.getByRole('button',{name:'Save security settings'}).click()
+    await expect(admin.getByRole('button',{name:'Saving…'})).toBeDisabled()
     await expect(admin.getByLabel('Confirm your admin password')).toHaveValue('')
     await expect(admin.getByText('Customer security settings saved.')).toBeVisible()
   }

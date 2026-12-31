@@ -46,7 +46,8 @@ class CustomerSecurityTest extends TestCase
         $this->post('/email/verification-notification')->assertRedirect('/security');
         Notification::assertSentTo($user, \Illuminate\Auth\Notifications\VerifyEmail::class);
         $link = URL::temporarySignedRoute('verification.verify',now()->addMinutes(5),[$user->id,sha1($user->email)]);
-        $this->get($link)->assertRedirect('/profile');
+        $this->get($link)->assertOk()->assertSee('Verifying your email');
+        $this->post($link)->assertRedirect('/profile');
         $this->get('/work')->assertOk();
     }
 
