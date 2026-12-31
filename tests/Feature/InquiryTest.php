@@ -32,6 +32,28 @@ class InquiryTest extends TestCase
         $this->url = '/admin/inquiries/'.$this->id;
     }
 
+    public function test_only_admins_can_remove_notes_from_the_correct_inquiry(): void
+    {
+        $payload = ['request_id'=>(string) Str::uuid(), 'body'=>'Delete this private text'];
+        $this->actingAs($this->admin)->post("$this->url/notes", $payload)->assertRedirect();
+        $id = DB::table('inquiry_history')->sole()->id;
+        $path = "$this->url/notes/$id";
+        $this->actingAs(User::factory()->create())->delete($path)->assertForbidden();
+        $this->actingAs($this->admin);
+        $other = DB::table('inquiries')->insertGetId(['name'=>'Test','email'=>'other@example.test','type'=>'quote','message'=>'Other','created_at'=>now(),'updated_at'=>now()]);
+        $this->delete("/admin/inquiries/$other/notes/$id")->assertNotFound();
+        $this->delete($path)->assertRedirect($this->url);
+        $this->assertDatabaseMissing('inquiry_history', ['body'=>$payload['body']]);
+        $audit = DB::table('inquiry_history')->sole();
+        $this->assertSame($this->admin->id, $audit->author_id);
+        $this->assertSame('activity', $audit->type);
+        $this->delete("$this->url/notes/$audit->id")->assertNotFound();
+        $this->post("$this->url/notes", $payload)->assertSessionHasErrors('body');
+        $this->assertDatabaseMissing('inquiry_history', ['body'=>$payload['body']]);
+        $this->delete("$this->url/notes/original")->assertRedirect($this->url);
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id, 'admin_notes'=>null]);
+    }
+
     public function test_employee_assignment_is_separate_from_customer_and_restricted_to_active_admins(): void
     {
         $customer = User::factory()->create();

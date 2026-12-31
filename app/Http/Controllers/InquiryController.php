@@ -83,6 +83,31 @@ class InquiryController extends Controller
         return redirect("/admin/inquiries/$id")->with('admin_notice', 'Private note saved.');
     }
 
+    public function deleteNote(int $id, string $note): RedirectResponse
+    {
+        DB::transaction(function () use ($id, $note) {
+            $inquiry = $this->lockedInquiry($id);
+            $changes = ['updated_at' => now()];
+            $audit = ['type' => 'activity', 'body' => 'Internal note deleted.'];
+            if ($note === 'original') {
+                abort_if($inquiry->admin_notes === null, 404);
+                $changes['admin_notes'] = null;
+            } else {
+                $query = DB::table('inquiry_history')->where('inquiry_id', $id)
+                    ->where('type', 'note')->where('id', $note);
+                $entry = (clone $query)->lockForUpdate()->first();
+                abort_unless($entry, 404);
+                $query->delete();
+                // Keep the request ID reserved so a retried submission cannot restore deleted text.
+                $audit['request_id'] = $entry->request_id;
+            }
+            DB::table('inquiries')->where('id', $id)->update($changes);
+            \App\Services\InquiryHistory::append($id, $audit);
+        });
+
+        return redirect("/admin/inquiries/$id")->with('admin_notice', 'Internal note deleted.');
+    }
+
     // Reserve a single entry before contacting the mail transport. A retry must never resend it.
     private function reserve(Request $request, int $id, string $type): array
     {

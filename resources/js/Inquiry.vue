@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
-import { ArrowLeft, CalendarClock, FilePlus2, History, LockKeyhole, Mail, Send, UserPlus } from 'lucide-vue-next'
+import { ArrowLeft, CalendarClock, FilePlus2, History, LockKeyhole, Mail, Send, Trash2, UserPlus } from 'lucide-vue-next'
 
 const props = defineProps(['employees','estimateId','inquiry', 'hasEstimate', 'linkedProject', 'accounts', 'statuses', 'history', 'simulatedMail', 'mailpit', 'notice'])
 const endpoint = computed(() => '/admin/inquiries/' + props.inquiry.id)
@@ -19,7 +19,12 @@ const settings = useForm({ status: '', user_id: null, employee_id:null })
 const customer = useForm({})
 const reply = useForm({ subject: '', body: '', request_id: '' })
 const note = useForm({ body: '', request_id: '' })
-const busy = computed(() => [settings, customer, reply, note].some(form => form.processing))
+const removal = useForm({})
+function deleteNote(id) {
+  if (busy.value || !window.confirm('Permanently delete this internal note? This cannot be undone.')) return
+  removal.delete(endpoint.value + '/notes/' + id, {preserveScroll:true, preserveState:true})
+}
+const busy = computed(() => [settings, customer, reply, note, removal].some(form => form.processing))
 const linking = ref(false)
 const nextStep = computed(()=>({
   new:['Mark contacted','contacted'],
@@ -197,9 +202,12 @@ function reuse(entry) {
             <small v-if="entry.delivery" :class="{ failed: entry.delivery === 'failed' }">{{ delivery[entry.delivery] }}</small>
             <strong v-if="entry.subject">{{ entry.subject }}</strong>
             <p class="copy">{{ entry.body }}</p>
+            <button v-if="entry.type==='note'" type="button" class="row delete-note" :disabled="busy" @click="deleteNote(entry.id)"><Trash2 :size="15"/> Delete note</button>
             <button v-if="entry.delivery === 'failed' && !reply.body" :disabled="busy" @click="reuse(entry)">Copy to reply</button>
           </li>
-          <li v-if="inquiry.admin_notes"><LockKeyhole :size="18"/><strong>Earlier internal notes</strong><p class="copy">{{ inquiry.admin_notes }}</p></li>
+          <li v-if="inquiry.admin_notes"><LockKeyhole :size="18"/><strong>Earlier internal notes</strong><p class="copy">{{ inquiry.admin_notes }}</p>
+            <button type="button" class="row delete-note" :disabled="busy" @click="deleteNote('original')"><Trash2 :size="15"/> Delete note</button>
+          </li>
           <li class="row spread"><Mail :size="18"/><strong>Inquiry received</strong><small>{{ date(inquiry.created_at) }}</small></li>
         </ol>
       </section>
@@ -244,6 +252,8 @@ ol{margin-top:20px}
 li{position:relative;padding:0 0 24px 30px;margin-left:10px;border-left:1px solid var(--line)}
 li:last-child{border-color:transparent;padding-bottom:0}
 li>svg{position:absolute;top:0;left:-15px;background:var(--sky);color:var(--sea);border-radius:50%;width:30px;height:30px;padding:6px}
+.delete-note{margin-top:8px;font-size:14px;gap:5px;color:var(--alert)}
+.delete-note:hover{text-decoration:underline}
 .failed{color:var(--alert);font-weight:750}
 .notice{position:fixed;bottom:16px;right:4%;max-width:min(92%,420px);border:1px solid var(--line);box-shadow:0 3px 18px #0a30731a;pointer-events:none;animation:fade .3s 6s forwards}
 @keyframes fade{to{opacity:0;visibility:hidden}}
