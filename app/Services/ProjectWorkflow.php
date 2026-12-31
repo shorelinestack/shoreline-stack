@@ -203,9 +203,25 @@ final class ProjectWorkflow
         unset($data['tax_amount']);
         $data['tax_cents'] = $tax;
         $data['amount_cents'] += $tax;
-        // Query parameters and fragments may differ for the same hosted invoice.
+        if (empty($data['invoice_url'])) {
+            $stripe = app(StripeSandbox::class);
+            abort_unless($stripe->enabled(), 422);
+            unset($data['invoice_url']);
+            // Validate before Stripe, then recheck under lock after the network calls.
+            $snapshot = $this->commitPayment($id, $data);
+            if ($snapshot instanceof Project) return $snapshot;
+            try {
+                $data['invoice_url'] = $stripe->hosted($snapshot, $data['request_id'], $tax)['url'];
+            } catch (\RuntimeException|\Illuminate\Http\Client\ConnectionException $error) {
+                throw ValidationException::withMessages(['invoice_url'=>'Stripe could not verify the test invoice. No payment request was published.']);
+            }
+        }
         $data['invoice_key'] = hash('sha256', parse_url($data['invoice_url'], PHP_URL_PATH));
+        return $this->commitPayment($id, $data);
+    }
 
+    private function commitPayment(int $id, array $data): Project|\App\Models\InvoiceDraft
+    {
         return DB::transaction(function () use ($id, $data) {
             $project = Project::lockForUpdate()->findOrFail($id);
             $data['estimate_id'] = $data['estimate_id'] ?? null;
@@ -224,7 +240,7 @@ final class ProjectWorkflow
                 }
                 return $project;
             }
-            if (Payment::where('invoice_key', $data['invoice_key'])->exists()) {
+            if (isset($data['invoice_key']) && Payment::where('invoice_key', $data['invoice_key'])->exists()) {
                 throw ValidationException::withMessages(['invoice_url' => 'That invoice is already recorded.']);
             }
             if ($project->status === 'cancelled') {
@@ -242,6 +258,13 @@ final class ProjectWorkflow
             $project->checkInvoiceEstimate($data['estimate_id'], $data['amount_cents'] - $data['tax_cents'], $data['lines'] ?? []);
             if ($draft && ($draft->payment_id || $draft->lines != $data['lines'])) {
                 throw ValidationException::withMessages(['draft_id'=>'This draft was invoiced or its services changed. Review again.']);
+            }
+            if (!isset($data['invoice_url'])) {
+                return new \App\Models\InvoiceDraft([
+                    'amount_cents'=>$data['amount_cents'] - $data['tax_cents'],
+                    'lines'=>$data['lines'] ?: [['subtotal_cents'=>$data['amount_cents'] - $data['tax_cents']]],
+                    'credit_cents'=>$data['credit_cents'], 'warranty_cents'=>$data['warranty_cents'],
+                ]);
             }
             $payment = $project->payments()->create($data);
             $draft?->forceFill(['payment_id'=>$payment->id])->save();

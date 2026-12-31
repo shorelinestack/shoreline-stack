@@ -48,7 +48,7 @@ Project #{{ $project->id }} · {{ $project->title }} @if($invoice->estimate_id) 
 <div><dt>Service value</dt><dd>{{ $money($gross) }}</dd></div>
 @if($invoice->warranty_cents)<div><dt>90-day warranty credit</dt><dd>−{{ $money($invoice->warranty_cents) }}</dd></div>@endif
 @if($invoice->credit_cents)<div><dt>{{ $invoice->credit_label }}</dt><dd>−{{ $money($invoice->credit_cents) }}</dd></div>@endif
-@if(isset($invoice->tax_cents))<div><dt>Sales tax · {{ $invoice->tax_jurisdiction }}</dt><dd>{{ $money($tax) }}</dd></div>@endif
+@if(isset($invoice->tax_cents))<div><dt>Sales tax{{ $invoice->tax_jurisdiction ? ' · '.$invoice->tax_jurisdiction : '' }}</dt><dd>{{ $money($tax) }}</dd></div>@endif
 <div><dt>Invoice total</dt><dd>{{ $money($invoice->amount_cents) }}</dd></div>
 @if($paid)<div><dt>Paid {{ substr($invoice->paid_at,0,10) }}</dt><dd>−{{ $money($invoice->amount_cents) }}</dd></div>@endif
 <div><dt>Balance due</dt><dd>{{ $money($paid ? 0 : $invoice->amount_cents) }}</dd></div>

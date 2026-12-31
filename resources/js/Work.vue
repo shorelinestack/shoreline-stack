@@ -212,6 +212,14 @@ function decide(id, value) {
   decision.decision = value
   decision.post('/work/estimates/' + id + '/decision', { onSuccess: () => { tab.value='estimates'; toggleDecline(null); chooseProject(props.estimates.find(e => e.id === id)?.project_id) } })
 }
+function changeTax() {
+  const form = draft.value.invoice
+  form.clearErrors('tax_jurisdiction','tax_basis','tax_amount','tax_confirmed','tax_treatment')
+  form.tax_confirmed = false
+  form.tax_amount = form.tax_treatment==='nontaxable' ? '0.00' : ''
+  form.tax_basis = ''
+  form.tax_jurisdiction = ''
+}
 function requireTaxReview(event) {
   if (event.target.name !== 'tax_confirmed') draft.value.invoice.tax_confirmed = false
 }
@@ -452,23 +460,26 @@ function submit(form, path) {
                   </template>
                 </template>
                 <template v-else-if="unbilled > 0">
-                <strong>Sales tax review</strong>
-                <small>Review each service on the hosted invoice. Use separate invoices for different jurisdictions. Copy the tax shown on the invoice.</small>
-                <label>Tax jurisdiction<input name="tax_jurisdiction" v-model="draft.invoice.tax_jurisdiction" placeholder="Country, state and locality" maxlength="100" required></label>
-                <label>Tax treatment<select name="tax_treatment" v-model="draft.invoice.tax_treatment" required>
-                  <option value="" disabled>Select after review</option>
-                  <option value="taxable">Taxable</option>
-                  <option value="mixed">Mixed · itemized on invoice</option>
-                  <option value="nontaxable">Nontaxable service</option>
-                  <option value="exempt">Exempt customer · evidence on file</option>
-                  <option value="no_collection">No collection obligation confirmed</option>
-                </select></label>
-                <label>Sales tax (USD)<input name="tax_amount" v-model="draft.invoice.tax_amount" inputmode="decimal" placeholder="Enter 0 if none" required></label>
-                <label>Private rationale or evidence reference<textarea name="tax_basis" v-model="draft.invoice.tax_basis" minlength="5" maxlength="500" required placeholder="Record the service classification or certificate reference. Omit tax IDs."></textarea></label>
+                <label>Sales tax
+                  <select name="tax_treatment" v-model="draft.invoice.tax_treatment" required @change="changeTax">
+                    <option value="" disabled>Choose tax treatment</option>
+                    <option value="nontaxable">No sales tax</option>
+                    <option value="taxable">Taxable</option>
+                    <option value="mixed">Mixed · itemized on invoice</option>
+                    <option value="exempt">Exempt customer · evidence on file</option>
+                    <option value="no_collection">No collection obligation confirmed</option>
+                  </select>
+                </label>
+                <template v-if="draft.invoice.tax_treatment && draft.invoice.tax_treatment!=='nontaxable'">
+                  <label>Tax jurisdiction<input name="tax_jurisdiction" v-model="draft.invoice.tax_jurisdiction" placeholder="Country, state and locality" maxlength="100" required></label>
+                  <label>Sales tax (USD)<input name="tax_amount" v-model="draft.invoice.tax_amount" inputmode="decimal" placeholder="Enter 0 if none" required></label>
+                  <label>Private rationale or evidence reference<textarea name="tax_basis" v-model="draft.invoice.tax_basis" minlength="5" maxlength="500" required></textarea></label>
+                  <label class="flex items-start gap-2"><input type="checkbox" name="tax_confirmed" style="width:auto" v-model="draft.invoice.tax_confirmed" required>I verified the service location, tax treatment and total.</label>
+                </template>
                 <strong v-if="draft.invoice.amount && draft.invoice.tax_amount">Total due {{money(Math.round(Number(draft.invoice.amount)*100)+Math.round(Number(draft.invoice.tax_amount)*100))}}</strong>
-                <label>Stripe invoice URL<input name="invoice_url" type="url" v-model="draft.invoice.invoice_url" maxlength="2048" required></label>
-                <label class="flex items-start gap-2"><input type="checkbox" name="tax_confirmed" style="width:auto" v-model="draft.invoice.tax_confirmed" required>I verified the service location, tax treatment and total against the hosted invoice.</label>
-                <button class="btn small" :disabled="draft.invoice.processing || changed || stale">Request payment</button>
+                <small v-if="stripeSandbox">Stripe sandbox · Approval creates a test payment link. No real charges.</small>
+                <label v-else>Stripe invoice URL<input name="invoice_url" type="url" v-model="draft.invoice.invoice_url" maxlength="2048" required></label>
+                <button class="btn small" :disabled="draft.invoice.processing || changed || stale">{{draft.invoice.processing ? 'Preparing invoice…' : 'Request payment'}}</button>
                 </template>
               </form>
               <dialog v-if="canInvoice" ref="review" aria-label="Invoice review">
@@ -480,7 +491,7 @@ function submit(form, path) {
                 <p v-if="draft.invoice.credit_label">{{draft.invoice.credit_label}} · −{{money(Math.round(Number(draft.invoice.credit_amount)*100))}}</p>
                 <p v-if="!noCharge">After credits {{money(Math.round(Number(draft.invoice.amount)*100))}} · Tax {{money(Math.round(Number(draft.invoice.tax_amount)*100))}}</p>
                 <h3>Total due {{money(Math.round(Number(draft.invoice.amount)*100)+(noCharge?0:Math.round(Number(draft.invoice.tax_amount)*100)) )}}</h3>
-                <p>{{noCharge?'This record will appear in the customer portal without requesting payment.':'This publishes the Stripe link in the portal and triggers a customer notification.'}}</p>
+                <p>{{noCharge?'This record will appear in the customer portal without requesting payment.':stripeSandbox ? 'Approval creates a Stripe test invoice and publishes its payment link in the staging portal.' : 'This publishes the Stripe link in the portal and triggers a customer notification.'}}</p>
                 <div class="row">
                   <button class="btn secondary small" @click="review.close()">Back to editing</button>
                   <button class="btn small" :disabled="draft.invoice.processing || changed || stale" @click="approveInvoice">{{noCharge?'Confirm no-charge record':'Approve payment request'}}</button>
@@ -503,7 +514,7 @@ function submit(form, path) {
                 <small>{{reference('INV',invoice.id)}} · <a :href="'/work/invoices/issued/'+invoice.id+'/print'" target="_blank" rel="noopener">Print invoice ↗</a></small>
                 <small v-if="invoice.estimate_id">Estimate #{{invoice.estimate_id}}</small>
                 <ServiceBreakdown :lines="invoice.lines" :invoice="invoice" />
-                <small v-if="invoice.tax_cents != null">Subtotal {{money(invoice.amount_cents-invoice.tax_cents)}} · Sales tax {{money(invoice.tax_cents)}} · {{invoice.tax_jurisdiction}}</small>
+                <small v-if="invoice.tax_cents != null">Subtotal {{money(invoice.amount_cents-invoice.tax_cents)}} · Sales tax {{money(invoice.tax_cents)}}<template v-if="invoice.tax_jurisdiction"> · {{invoice.tax_jurisdiction}}</template></small>
                 <small v-else-if="isAdmin">Legacy invoice · tax breakdown unavailable</small>
                 <small v-if="invoice.paid_at">Paid · {{ date(invoice.paid_at) }}</small>
                 <div class="row">

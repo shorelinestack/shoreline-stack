@@ -248,13 +248,19 @@ class WorkController extends Controller
             'estimate_id' => 'nullable|integer|min:1',
             'draft_id' => 'nullable|required_with:draft_version|integer|min:1',
             'draft_version' => 'nullable|required_with:draft_id|integer|min:1',
-            'tax_jurisdiction' => 'required|string|max:100',
+            'tax_jurisdiction' => 'required_unless:tax_treatment,nontaxable|nullable|string|max:100',
             'tax_treatment' => 'required|in:taxable,nontaxable,exempt,no_collection,mixed',
-            'tax_basis' => 'required|string|min:5|max:500',
-            'tax_amount' => 'required|string|regex:/^[0-9]{1,8}([.][0-9]{1,2})?$/D',
-            'tax_confirmed' => 'required|accepted',
-            'invoice_url' => ['required', 'string', 'max:2048', 'url:https', 'regex:~^https://invoice\.stripe\.com/i/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:[?#][^\s]*)?$~D'],
+            'tax_basis' => 'required_unless:tax_treatment,nontaxable|nullable|string|min:5|max:500',
+            'tax_amount' => 'required_unless:tax_treatment,nontaxable|nullable|string|regex:/^[0-9]{1,8}([.][0-9]{1,2})?$/D',
+            'tax_confirmed' => 'exclude_if:tax_treatment,nontaxable|required|accepted',
+            'invoice_url' => [app(\App\Services\StripeSandbox::class)->enabled() ? 'nullable' : 'required', 'string', 'max:2048', 'url:https', 'regex:~^https://invoice\.stripe\.com/i/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(?:[?#][^\s]*)?$~D'],
         ], ['invoice_url.regex' => 'Use a hosted Stripe invoice URL beginning with https://invoice.stripe.com/i/.']);
+        if ($data['tax_treatment'] === 'nontaxable') {
+            $data['tax_amount'] ??= '0';
+        }
+        if (empty($data['invoice_url'])) {
+            $request->validate(['request_id'=>'required|uuid']);
+        }
         unset($data['tax_confirmed']);
         $data['tax_reviewer_id'] = $request->user()->id;
         $project = $this->workflow->requestPayment($project, $data);

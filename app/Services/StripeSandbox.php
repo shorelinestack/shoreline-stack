@@ -35,6 +35,11 @@ final class StripeSandbox
         if (!$this->enabled() || $draft->payment_id || $draft->recorded_at || $draft->amount_cents <= 0) {
             throw new RuntimeException('Select an open positive test draft.');
         }
+        return $this->hosted($draft);
+    }
+
+    public function hosted(InvoiceDraft $draft, ?string $requestId = null, int $tax = 0): array
+    {
         $this->call('balance');
         // Only generic descriptions and integer amounts leave staging.
         $items = [];
@@ -44,23 +49,26 @@ final class StripeSandbox
         if ($draft->warranty_cents) $items[] = ['Warranty coverage', -$draft->warranty_cents];
         if ($draft->credit_cents) $items[] = ['Courtesy credit', -$draft->credit_cents];
         if (array_sum(array_column($items, 1)) !== $draft->amount_cents) throw new RuntimeException('Inconsistent subtotal.');
-        $key = 'shoreline-preview-'.hash('sha256', json_encode([$draft->id,$draft->version,$items]));
+        if ($tax) $items[] = ['Sales tax (test)', $tax];
+        $total = $draft->amount_cents + $tax;
+        $key = $requestId ? 'shoreline-request-'.$requestId
+            : 'shoreline-preview-'.hash('sha256', json_encode([$draft->id,$draft->version,$items]));
         $customer = $this->call('customers', ['name'=>'Shoreline Sandbox', 'email'=>'sandbox@example.test'], $key.'-customer');
         $invoice = $this->call('invoices', [
             'customer'=>$customer['id'], 'collection_method'=>'send_invoice', 'days_until_due'=>30,
             'auto_advance'=>'false', 'pending_invoice_items_behavior'=>'exclude', 'currency'=>'usd',
-            'metadata[shoreline_preview]'=>'yes',
-            'description'=>'Shoreline Stack sandbox preview. Test only.',
+            'metadata[shoreline_preview]'=>$requestId ? 'no' : 'yes',
+            'description'=>$requestId ? 'Shoreline Stack test invoice.' : 'Shoreline Stack sandbox preview. Test only.',
         ], $key.'-invoice');
         $id = $invoice['id'];
         foreach ($items as $n => [$description,$amount]) {
             $this->call('invoiceitems', ['invoice'=>$id,'customer'=>$customer['id'],'currency'=>'usd',
                 'description'=>$description, 'amount'=>$amount], $key.'-line-'.$n);
         }
-        $this->verify($this->call('invoices/'.$id), $draft->amount_cents);
+        $this->verify($this->call('invoices/'.$id), $total);
         $final = $this->call('invoices/'.$id.'/finalize', ['auto_advance'=>'false'], $key.'-final');
-        $this->verify($final, $draft->amount_cents);
-        if ($final['status'] !== 'open' || !str_starts_with((string)$final['hosted_invoice_url'],'https://invoice.stripe.com/')) {
+        $this->verify($final, $total);
+        if ($final['status'] !== 'open' || !preg_match('~^https://invoice\.stripe\.com/i/[a-zA-Z0-9_/-]+(?:[?#][^\s]*)?$~D', (string)($final['hosted_invoice_url'] ?? ''))) {
             throw new RuntimeException('No hosted test invoice.');
         }
         return ['id'=>$id,'total'=>$final['total'],'url'=>$final['hosted_invoice_url']];

@@ -134,7 +134,7 @@ final class WorkTest extends TestCase
         $project = $this->acceptOffer();
         $this->actingAs($this->admin);
         $url = "/work/projects/$project->id/payments";
-        $this->post($url, ['tax_confirmed' => false, 'tax_basis' => ''] + $this->invoice())
+        $this->post($url, ['tax_treatment'=>'taxable', 'tax_confirmed' => false, 'tax_basis' => ''] + $this->invoice())
             ->assertSessionHasErrors(['tax_confirmed','tax_basis']);
         $this->post($url, ['tax_amount' => '1.00'] + $this->invoice())->assertSessionHasErrors('tax_amount');
         $this->post($url, ['tax_treatment' => 'taxable'] + $this->invoice())->assertSessionHasErrors('tax_amount');

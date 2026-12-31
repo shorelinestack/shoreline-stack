@@ -193,6 +193,33 @@ final class InvoiceDraftTest extends TestCase
         $this->postJson(self::API, ['estimate_id'=>$extra->id] + $this->draft())->assertCreated();
     }
 
+    public function test_no_tax_and_sandbox_link_need_only_approval_and_preserve_the_draft_total(): void
+    {
+        $this->actingAs($this->admin)->post(self::WEB, $this->draft())->assertSessionHasNoErrors();
+        $draft = $this->project->invoiceDrafts()->sole();
+        $payload = $this->invoice($draft->id, 1, $this->draft());
+        unset($payload['invoice_url'],$payload['tax_amount'],$payload['tax_confirmed'],$payload['tax_basis'],$payload['tax_jurisdiction']);
+        $url = '/work/projects/'.$this->project->id.'/payments';
+        $this->postJson($url,$payload)->assertJsonValidationErrors('invoice_url');
+        $this->app->detectEnvironment(fn ()=>'staging');
+        $this->withSession(['_token'=>'test-session'])->withHeader('X-CSRF-TOKEN','test-session');
+        config(['services.stripe_sandbox.mode'=>'test','services.stripe_sandbox.secret'=>'sk_test_fixture']);
+        \Illuminate\Support\Facades\Http::fake(['*'=>\Illuminate\Support\Facades\Http::response([
+            'id'=>'in_sandbox','livemode'=>false,'currency'=>'usd','total'=>12001,'amount_due'=>12001,
+            'auto_advance'=>false,'status'=>'open','hosted_invoice_url'=>'https://invoice.stripe.com/i/automatic',
+        ])]);
+        $this->postJson($url,['draft_version'=>2]+$payload)->assertJsonValidationErrors('draft_id');
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->postJson($url,$payload)->assertRedirect();
+        $this->postJson($url,$payload)->assertRedirect();
+        $payment = Payment::sole();
+        $this->assertSame('https://invoice.stripe.com/i/automatic',$payment->invoice_url);
+        $this->assertSame(0,$payment->tax_cents);
+        $this->assertSame(12001,$payment->amount_cents);
+        $this->assertSame($payment->id,$draft->refresh()->payment_id);
+        \Illuminate\Support\Facades\Http::assertSentCount(7);
+    }
+
     public function test_stripe_preview_is_admin_only_and_never_issues_a_local_invoice(): void
     {
         \Illuminate\Support\Facades\Http::fake(function ($request) {
@@ -339,7 +366,7 @@ final class InvoiceDraftTest extends TestCase
         $differentLines[0]['description'] = 'Unreviewed change';
         foreach ([
             ['draft_version' => $version], ['label' => 'New label'], ['lines' => $differentLines],
-            ['tax_confirmed' => false],
+            ['tax_treatment'=>'taxable','tax_amount'=>'1.00','tax_confirmed'=>false],
         ] as $change) {
             $this->postJson($url, $change + $bill)->assertUnprocessable();
         }
