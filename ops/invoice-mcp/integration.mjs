@@ -22,13 +22,14 @@ const env = {...process.env,APP_ENV:'browser', APP_DEBUG:'false',MAIL_MAILER:'ar
 const flags = execFileSync('php',['-r','echo (int)extension_loaded("pdo_sqlite");']).toString()==='1'?[]:['-d','extension=pdo_sqlite']
 let php
 try {
-  execFileSync('php',[...flags,'-r',String.raw`
+  const fixture=execFileSync('php',[...flags,'-r',String.raw`
     require 'tests/Browser/seed.php';
     $user=App\Models\User::factory()->create();
     $project=App\Models\Project::create(['user_id'=>$user->id,'title'=>'Demo project']);
     $estimate=$project->estimates()->create(['user_id'=>$user->id,'title'=>'Demo project','scope'=>'Demo',
       'amount_cents'=>50000,'due_date'=>'2035-01-01','terms'=>'On delivery']);
-    $estimate->forceFill(['status'=>'accepted'])->save();
+    $estimate->forceFill(['status'=>'converted','decided_at'=>now()])->save();
+    echo json_encode(['project_id'=>$project->id,'estimate_id'=>$estimate->id], JSON_THROW_ON_ERROR);
   `],{env})
   const base='http://127.0.0.1:8193'
   php=spawn('php',[...flags,'-S','127.0.0.1:8193',resolve('vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')],{env,cwd:'public',stdio:'ignore'})
@@ -48,9 +49,11 @@ try {
     if(r.isError) throw Error(name+' '+r.content[0].text)
     return JSON.parse(r.content[0].text)
   }
-  const project_id=1
+  const {project_id,estimate_id}=JSON.parse(fixture.toString())
   const service=(await call('list_services',{})).find(s=>s.code==='DEV-HOUR')
-  const estimate_id=(await call('get_project',{project_id})).estimates[0].id
+  const project=await call('get_project',{project_id})
+  assert.deepEqual(project.estimates.map(e=>e.id),[estimate_id])
+  assert.equal(project.remaining_cents,50000)
   const payload={project_id,estimate_id,request_id:randomUUID(),label:'First milestone',lines:[{service_id:service.id,rate:'50.00',quantity:3}]}
   const {id,version,amount_cents}=await call('create_invoice_draft',payload)
   assert.equal(amount_cents,15000)
