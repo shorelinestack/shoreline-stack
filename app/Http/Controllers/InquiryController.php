@@ -32,7 +32,9 @@ class InquiryController extends Controller
             'accounts' => User::where('is_admin', false)->with('organization:id,owner_id,name')
                 ->orderBy('name')->get(['id', 'name', 'email', 'is_active']),
             'history' => DB::table('inquiry_history as h')->leftJoin('users as u', 'u.id', '=', 'h.author_id')
-                ->where('h.inquiry_id', $id)->orderByDesc('h.id')
+                ->where('h.inquiry_id', $id)
+                ->whereNot(fn ($q) => $q->where('h.type', 'activity')->where('h.body', 'Internal note deleted.'))
+                ->orderByDesc('h.id')
                 ->get(['h.id', 'h.type', 'h.subject', 'h.body', 'h.delivery', 'h.recipient', 'u.name as author', 'h.created_at']),
             'statuses' => AdminController::STATUSES,
             'simulatedMail' => $this->simulate(),

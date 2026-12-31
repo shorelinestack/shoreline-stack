@@ -47,6 +47,7 @@ class InquiryTest extends TestCase
         $audit = DB::table('inquiry_history')->sole();
         $this->assertSame($this->admin->id, $audit->author_id);
         $this->assertSame('activity', $audit->type);
+        $this->get($this->url)->assertInertia(fn (Assert $page) => $page->has('history', 0));
         $this->delete("$this->url/notes/$audit->id")->assertNotFound();
         $this->post("$this->url/notes", $payload)->assertSessionHasErrors('body');
         $this->assertDatabaseMissing('inquiry_history', ['body'=>$payload['body']]);
