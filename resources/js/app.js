@@ -2,9 +2,13 @@ import '@fontsource-variable/manrope'
 import '../css/app.css'
 import { createApp, h } from 'vue'
 import { createInertiaApp } from '@inertiajs/vue3'
-import Site from './Site.vue'
+const pages = import.meta.glob(['./Site.vue', './Accounts.vue', './Admin.vue', './Work.vue', './Ledger.vue', './Webhooks.vue', './Inquiry.vue', './Customer.vue', './Catalog.vue'])
 createInertiaApp({
-  resolve: () => Site,
+  resolve: async name => {
+    const { default: page } = await pages[`./${name}.vue`]()
+    if (name !== 'Site') page.layout = (await import('./StudioLayout.vue')).default
+    return page
+  },
   setup({el, App, props, plugin}) {
     createApp({render:()=>h(App, props)}).use(plugin).mount(el)
   }

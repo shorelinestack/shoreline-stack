@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Services;
+
+use App\Support\Usd;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+
+final class ServiceLines
+{
+    public const RULES = [
+        'lines' => 'sometimes|array|list|max:25',
+        'lines.*' => 'array:service_id,quantity,rate,description,warranty',
+        'lines.*.warranty' => 'sometimes|boolean',
+        'lines.*.service_id' => 'required|integer|min:1',
+        'lines.*.quantity' => ['required','numeric','between:0.01,999','regex:/^\d{1,3}(\.\d{1,2})?$/D'],
+        'lines.*.rate' => 'required|string|max:11',
+        'lines.*.description' => 'nullable|string|max:250',
+    ];
+
+    // Compare the submitted financial terms on a retry, even after the service is retired.
+    public static function inputs(array $lines): array
+    {
+        return array_map(static fn ($line) => [
+            'service_id' => (int) $line['service_id'],
+            'quantity' => ((float)$line['quantity'] == (int)$line['quantity'] ? (int)$line['quantity'] : (float)$line['quantity']),
+            'warranty' => (bool) ($line['warranty'] ?? false),
+            'description' => $line['description'] ?? null,
+            'rate_cents' => (int) ($line['rate_cents'] ?? Usd::cents($line['rate'])),
+        ], $lines);
+    }
+
+    public static function value(array $line): int
+    {
+        $hundredths = (int) round(100 * $line['quantity']);
+        return intdiv($hundredths * $line['rate_cents'] + 50, 100);
+    }
+
+    public static function validateSubtotal(array $lines, int $subtotal): ?array
+    {
+        if (!$lines) return null;
+        try {
+            $lines = self::inputs($lines);
+        } catch (InvalidArgumentException $error) {
+            throw ValidationException::withMessages(['lines' => $error->getMessage()]);
+        }
+        $total = 0;
+        foreach ($lines as $line) {
+            $total += $line['warranty'] ? 0 : self::value($line);
+        }
+        if ($total !== $subtotal) {
+            throw ValidationException::withMessages(['amount' => 'The subtotal must equal the sum of the service lines.']);
+        }
+        return $lines;
+    }
+
+    public static function snapshot(?array $lines): ?array
+    {
+        if (!$lines) return null;
+        $catalog = DB::table('service_catalog')->whereIn('id', array_column($lines, 'service_id'))
+            ->where('active', true)->orderBy('id')->sharedLock()->get(['id','name','code','unit'])->keyBy('id');
+        foreach ($lines as $index => $line) {
+            $service = $catalog->get($line['service_id']);
+            if (!$service) {
+                throw ValidationException::withMessages(["lines.$index.service_id" => 'Choose an active service.']);
+            }
+            if ($service->unit !== 'hour' && ($line['warranty'] || !is_int($line['quantity']))) {
+                $field = $line['warranty'] ? 'warranty' : 'quantity';
+                throw ValidationException::withMessages(["lines.$index.$field" => 'Only hourly work supports fractional quantities or warranty time.']);
+            }
+            $value = self::value($line);
+            if (!$value) throw ValidationException::withMessages(["lines.$index.rate" => 'Each service must be worth at least one cent.']);
+            $lines[$index] += [
+                'name' => $service->name, 'code' => $service->code, 'unit' => $service->unit,
+                'value_cents' => $value, 'subtotal_cents' => $line['warranty'] ? 0 : $value,
+            ];
+        }
+        return $lines;
+    }
+}

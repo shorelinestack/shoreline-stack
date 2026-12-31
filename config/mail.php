@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'studio' => env('STUDIO_INBOX', 'contact@shorelinestack.com'),
 
     /*
     |--------------------------------------------------------------------------
@@ -14,7 +15,10 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', 'log'),
+    'default' => env('APP_ENV') === 'staging' && PHP_SAPI === 'cli-server'
+        && env('APP_URL') === 'http://127.0.0.1:8190'
+        && is_file(base_path('private/local-staging/mailpit.enabled'))
+            ? 'mailpit' : env('MAIL_MAILER', 'log'),
 
     /*
     |--------------------------------------------------------------------------
@@ -36,6 +40,20 @@ return [
     */
 
     'mailers' => [
+        'graph' => [
+            'transport' => 'graph',
+            'tenant' => env('GRAPH_TENANT_ID'),
+            'client' => env('GRAPH_CLIENT_ID'),
+            'certificate' => env('GRAPH_CERTIFICATE_PATH'),
+            'key' => env('GRAPH_KEY_PATH'),
+            'sender' => env('GRAPH_SENDER', 'contact@shorelinestack.com'),
+        ],
+        'mailpit' => [
+            'transport' => 'smtp',
+            'host' => '127.0.0.1',
+            'port' => 1025,
+            'timeout' => 4,
+        ],
 
         'smtp' => [
             'transport' => 'smtp',

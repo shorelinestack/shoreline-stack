@@ -1,0 +1,386 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Events\WorkChanged;
+use App\Models\Estimate;
+use App\Models\Payment;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class WorkTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->admin = User::factory()->create(['is_admin' => true]);
+        $this->owner = User::factory()->create(['admin_notes' => 'Private customer memo']);
+    }
+
+    public function test_signed_stripe_event_is_encrypted_idempotent_and_only_settles_a_matching_invoice(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $project = $this->acceptOffer();
+        $invoice = $this->invoice();
+        $this->actingAs($this->admin)->post("/work/projects/$project->id/payments",$invoice)->assertSessionHasNoErrors();
+        $data = ['id'=>'evt_demo','object'=>'event','livemode'=>false,'type'=>'invoice.paid','data'=>['object'=>[
+            'id'=>'in_demo','livemode'=>false,'object'=>'invoice','status'=>'paid','currency'=>'usd',
+            'amount_paid'=>12000,'total'=>12000,'amount_remaining'=>0,'hosted_invoice_url'=>$invoice['invoice_url'],
+            'customer_email'=>'private@example.test',
+        ]]];
+        config(['services.stripe_sandbox'=>['mode'=>'test','secret'=>'sk_test_fixture','webhook_secret'=>'whsec_fixture']]);
+        $send = function ($body,$secret='whsec_fixture',$age=0) {
+            $raw = json_encode($body);
+            $t = time()-$age;
+            $signature = hash_hmac('sha256',"$t.$raw",$secret);
+            return $this->call('POST','/api/stripe/webhook',[],[],[],[
+                'CONTENT_TYPE'=>'application/json','HTTP_STRIPE_SIGNATURE'=>"t=$t,v1=$signature",
+            ],$raw);
+        };
+        $send($data)->assertNotFound();
+        $this->app->detectEnvironment(fn () => 'staging');
+        $send($data,'wrong')->assertStatus(400);
+        $send($data,'whsec_fixture',600)->assertStatus(400);
+        $send(['livemode'=>true]+$data)->assertStatus(400);
+        $this->assertDatabaseCount('webhook_events',0);
+        $wrong = $data;
+        $wrong['id']='evt_wrong';
+        $wrong['data']['object']['amount_paid']=1;
+        $send($wrong)->assertOk();
+        $this->assertNull(Payment::sole()->paid_at);
+        $send($data)->assertOk();
+        $send($data)->assertOk();
+        $send(['id'=>'evt_again'] + $data)->assertOk();
+        $this->assertNotNull(Payment::sole()->paid_at);
+        $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_demo','deliveries'=>2,'status'=>'processed']);
+        $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_again','status'=>'ignored']);
+        $event = \App\Models\WebhookEvent::where('event_id','evt_demo')->sole();
+        $this->assertStringNotContainsString('private@example.test',$event->getRawOriginal('payload'));
+        $this->assertStringContainsString('private@example.test',$event->payload);
+        $this->get('/admin/webhooks?provider=stripe&status=processed')->assertOk()->assertDontSee('private@example.test')
+            ->assertInertia(fn ($page) => $page->has('records.data',1)->missing('records.data.0.payload'));
+        $this->actingAs($this->owner)->get('/admin/webhooks')->assertForbidden();
+        $this->travel(31)->days();
+        $this->assertEquals(2,\App\Models\WebhookEvent::pruneProcessed());
+        $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_wrong','status'=>'review']);
+    }
+
+    private function offer(): array
+    {
+        return [
+            'user_id' => $this->owner->id, 'title' => 'Inventory integration', 'scope' => 'Add catalog import.',
+            'amount' => '400.01', 'terms' => 'Deposit then balance on completion.',
+            'due_date' => today()->addWeek()->toDateString(), 'request_id' => (string) Str::uuid(),
+        ];
+    }
+
+    private function invoice(): array
+    {
+        return [
+            'tax_treatment' => 'nontaxable', 'tax_amount' => '0', 'tax_jurisdiction' => 'US-NJ',
+            'tax_basis' => 'Custom work for original purchaser', 'tax_confirmed' => true,
+            'amount' => '120.00', 'label' => 'Deposit', 'request_id' => (string) Str::uuid(),
+            'invoice_url' => 'https://invoice.stripe.com/i/acct_demo/deposit#token',
+        ];
+    }
+
+    public function test_tax_review_is_required_and_sales_tax_does_not_use_project_budget(): void
+    {
+        $project = $this->acceptOffer();
+        $this->actingAs($this->admin);
+        $url = "/work/projects/$project->id/payments";
+        $this->post($url, ['tax_confirmed' => false, 'tax_basis' => ''] + $this->invoice())
+            ->assertSessionHasErrors(['tax_confirmed','tax_basis']);
+        $this->post($url, ['tax_amount' => '1.00'] + $this->invoice())->assertSessionHasErrors('tax_amount');
+        $this->post($url, ['tax_treatment' => 'taxable'] + $this->invoice())->assertSessionHasErrors('tax_amount');
+        $payload = ['tax_treatment'=>'taxable','tax_amount'=>'7.95','tax_basis'=>'Internal review memo'] + $this->invoice();
+        $this->post($url, $payload)->assertSessionHasNoErrors();
+        $this->post($url, $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseHas('payments', ['amount_cents'=>12795,'tax_cents'=>795,'tax_reviewer_id'=>$this->admin->id]);
+        $this->post($url, ['amount'=>'280.01','invoice_url'=>'https://invoice.stripe.com/i/final'] + $this->invoice())->assertSessionHasNoErrors();
+        $csv = $this->get('/admin/invoice-tax.csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('120.00,7.95,127.95', $csv);
+        $this->assertStringContainsString('Internal review memo', $csv);
+        $this->assertStringNotContainsString('invoice.stripe.com', $csv);
+        $this->actingAs($this->owner)->get('/work')->assertDontSee('Internal review memo');
+        $this->get('/admin/invoice-tax.csv')->assertForbidden();
+    }
+
+    private function line(string $code, int $quantity, string $rate): array
+    {
+        return [
+            'service_id' => DB::table('service_catalog')->where('code', $code)->value('id'),
+            'quantity' => $quantity, 'rate' => $rate, 'description' => 'Client-facing scope',
+        ];
+    }
+
+    public function test_service_lines_preserve_price_and_identity_after_changes_and_retries(): void
+    {
+        $lines = [$this->line('DEV-HOUR', 2, '50'), $this->line('FIX-SMALL', 1, '20.01')];
+        $payload = ['lines' => $lines, 'amount' => '120.01'] + $this->offer();
+        $this->actingAs($this->admin)->post('/work/estimates', $payload)->assertSessionHasNoErrors();
+        $estimate = Estimate::sole();
+        $this->assertSame(12001, $estimate->amount_cents);
+        $this->assertSame(2001, $estimate->lines[1]['subtotal_cents']);
+        $this->assertArrayNotHasKey('tax_note', $estimate->lines[0]);
+        $this->actingAs($this->owner)->post("/work/estimates/$estimate->id/decision", ['decision'=>'accepted']);
+        $path = '/work/projects/'.Project::sole()->id.'/payments';
+        $bill = ['lines'=>$lines, 'amount'=>'120.01'] + $this->invoice();
+        $this->actingAs($this->admin)->post($path, $bill)->assertSessionHasNoErrors();
+        DB::table('service_catalog')->where('code','DEV-HOUR')->update([
+            'rate_cents'=>6200, 'name'=>'Revised', 'active'=>false, 'tax_note'=>'Private tax decision',
+        ]);
+        $this->post('/work/estimates', $payload)->assertSessionHasNoErrors();
+        $this->post($path, $bill)->assertSessionHasNoErrors();
+        $this->assertSame($estimate->lines, Payment::sole()->lines);
+        $this->assertSame(5000, Payment::sole()->lines[0]['rate_cents']);
+        $this->post('/work/estimates', ['request_id'=>(string) Str::uuid()] + $payload)
+            ->assertSessionHasErrors('lines.0.service_id');
+        $this->post($path, ['lines'=>[]] + $bill)->assertSessionHasErrors('request_id');
+        $this->actingAs($this->owner)->get('/work')->assertSee('Hourly development')
+            ->assertDontSee('Private tax decision')->assertDontSee('Revised');
+    }
+
+    public function test_invalid_service_lines_or_forged_subtotals_never_create_estimates(): void
+    {
+        $this->actingAs($this->admin);
+        $line = $this->line('API', 1, '400.01');
+        foreach ([
+            'amount'=>['quantity'=>2],
+            'lines.0.quantity'=>['quantity'=>0],
+            'lines.0.service_id'=>['service_id'=>999999],
+            'lines.0'=>['name'=>'Injected'],
+            'lines'=>['rate'=>'1.005'],
+        ] as $error => $changes) {
+            $this->post('/work/estimates', ['lines'=>[$changes + $line]] + $this->offer())
+                ->assertSessionHasErrors($error);
+        }
+        $this->assertDatabaseCount('estimates', 0);
+    }
+
+    private function acceptOffer(): Project
+    {
+        $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
+        $id = Estimate::sole()->id;
+        $this->actingAs($this->owner)->post("/work/estimates/$id/decision", ['decision' => 'accepted'])->assertRedirect('/work');
+
+        return Project::sole();
+    }
+
+    public function test_declining_an_estimate_preserves_its_project_and_blocks_late_acceptance(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
+        $estimate = Estimate::sole();
+        $path = "/work/estimates/$estimate->id/decision";
+        $this->actingAs($this->owner)->post($path, ['decision'=>'declined'])->assertRedirect('/work');
+        $this->post($path, ['decision'=>'declined'])->assertRedirect('/work');
+        $this->post($path, ['decision'=>'accepted'])->assertSessionHasErrors('decision');
+        $this->assertSame('declined', $estimate->refresh()->status);
+        $this->assertDatabaseCount('projects', 1);
+        Event::assertDispatchedTimes(WorkChanged::class, 2);
+    }
+
+    public function test_projects_exist_before_quotes_and_only_approved_scope_increases_the_budget(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $data = ['user_id' => $this->owner->id, 'title' => 'Studio site', 'request_id' => (string) Str::uuid()];
+        $this->actingAs($this->owner)->post('/work/projects', $data)->assertForbidden();
+        $this->actingAs($this->admin)->post('/work/projects', $data)->assertSessionHasNoErrors();
+        $this->post('/work/projects', $data)->assertSessionHasNoErrors();
+        $project = Project::sole();
+        $this->assertTrue($this->owner->projects()->sole()->is($project));
+        $this->assertTrue($project->customer->is($this->owner));
+        $this->assertEquals(0, $project->remainingCents());
+        $this->get('/admin/projects')->assertSee('Studio site');
+        $this->post("/work/projects/$project->id/payments", $this->invoice())->assertSessionHasErrors('amount');
+        $link = ['project_id' => $project->id];
+        $this->post('/work/estimates', ['user_id' => User::factory()->create()->id] + $link + $this->offer())->assertSessionHasErrors('project_id');
+        foreach (['declined', 'accepted', 'accepted'] as $index => $decision) {
+            $this->actingAs($this->admin)->post('/work/estimates', $link + $this->offer())->assertSessionHasNoErrors();
+            $this->post('/work/estimates', $link + $this->offer())->assertSessionHasErrors('project_id');
+            $this->assertEquals($index === 2 ? 40001 : 0, $project->remainingCents());
+            $id = $project->estimates()->where('status','pending')->sole()->id;
+            $this->actingAs($this->owner)->post("/work/estimates/$id/decision", compact('decision'))->assertSessionHasNoErrors();
+        }
+        $this->assertDatabaseCount('projects', 1);
+        $this->assertSame(3, $project->estimates()->count());
+        $this->assertEquals(80002, $project->remainingCents());
+        $this->actingAs($this->admin)->post("/work/projects/$project->id/payments", $this->invoice())->assertSessionHasNoErrors();
+        $this->assertEquals(68002, $project->remainingCents());
+        $this->get('/admin/projects')->assertInertia(fn ($page) => $page->has('records.data', 1)->where('records.data.0.amount_cents', 80002));
+        $this->get('/admin/invoices')->assertInertia(fn ($page) => $page->has('records.data', 1));
+    }
+
+    public function test_existing_project_notes_are_encrypted_without_losing_content(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $project = $this->acceptOffer();
+        DB::table('projects')->where('id', $project->id)->update(['admin_notes' => 'Legacy note']);
+        $migration = require database_path('migrations/2026_12_31_000010_encrypt_project_notes.php');
+        $migration->up();
+        $this->assertSame('Legacy note', $project->refresh()->admin_notes);
+        $this->assertStringNotContainsString('Legacy note', $project->getRawOriginal('admin_notes'));
+    }
+
+    public function test_project_start_is_shared_but_only_an_admin_can_read_or_edit_notes(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $project = $this->acceptOffer();
+        $data = ['start_date' => '2030-01-03', 'admin_notes' => 'Staff only discussion'];
+        $url = "/work/projects/$project->id";
+        $this->actingAs($this->owner)->patch($url, $data)->assertForbidden();
+        $this->actingAs($this->admin)->patch($url, $data)->assertSessionHasNoErrors();
+        $private = $url.'/sensitive-data';
+        $this->assertNull($project->refresh()->admin_notes);
+        $this->patchJson($private, ['note' => $data['admin_notes']])->assertOk()->assertDontSee('Staff only discussion');
+        $raw = $project->refresh()->getRawOriginal('admin_notes');
+        $this->assertStringNotContainsString('Staff only discussion', $raw);
+        $this->assertSame('Staff only discussion', \Illuminate\Support\Facades\Crypt::decryptString($raw));
+        $this->get('/work?customer='.$this->owner->id)->assertDontSee('Staff only discussion');
+        $this->getJson($private)->assertOk()->assertJson(['note' => 'Staff only discussion'])
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->patchJson($private, ['note' => str_repeat('a', 4001)])->assertStatus(422);
+        $this->actingAs($this->owner)->getJson($private)->assertForbidden();
+        $this->patchJson($private, ['note' => 'changed'])->assertForbidden();
+        $this->assertSame('Staff only discussion', $project->refresh()->admin_notes);
+        $this->actingAs($this->admin)->patchJson($private, ['note' => null])->assertOk();
+        $this->assertNull($project->refresh()->admin_notes);
+        $this->actingAs($this->owner)->get('/work')->assertSee('2030-01-03')->assertDontSee('Staff only discussion');
+    }
+
+    public function test_acceptance_progress_and_payment_retries_are_idempotent(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $project = $this->acceptOffer();
+        $this->post("/work/estimates/{$project->estimates->sole()->id}/decision", ['decision' => 'accepted'])->assertRedirect('/work');
+        $this->post("/work/estimates/{$project->estimates->sole()->id}/decision", ['decision' => 'declined'])->assertSessionHasErrors('decision');
+        $this->assertDatabaseCount('projects', 1);
+        $this->assertSame(40001, $project->estimates->sole()->amount_cents);
+        $this->assertSame('pending', $project->status);
+        $update = ['status' => 'in_progress', 'body' => 'Import preview ready', 'request_id' => (string) Str::uuid()];
+        $invoice = $this->invoice();
+        $this->actingAs($this->admin);
+        $url = '/work?customer='.$this->owner->id;
+        foreach ([1, 2] as $try) {
+            $this->post("/work/projects/$project->id/updates", $update)->assertRedirect($url);
+            $this->post("/work/projects/$project->id/payments", $invoice)->assertRedirect($url);
+            $payment = Payment::sole();
+            $this->post("/work/payments/$payment->id/paid")->assertRedirect($url);
+        }
+        $this->assertNotNull($payment->refresh()->paid_at);
+        $this->assertSame('in_progress', $project->refresh()->status);
+        $this->assertDatabaseCount('project_updates', 1);
+        $this->assertDatabaseCount('payments', 1);
+        Event::assertDispatchedTimes(WorkChanged::class, 5);
+        $this->actingAs($this->owner)->get('/work')->assertOk()
+            ->assertSee('Inventory integration')->assertSee('Import preview ready')->assertSee('Deposit')
+            ->assertDontSee('Private customer memo')->assertDontSee('invoice_key');
+    }
+
+    public function test_private_records_and_post_permissions_are_scoped_server_side(): void
+    {
+        $this->get('/work')->assertRedirect('/login');
+        $project = $this->acceptOffer();
+        $this->actingAs($this->admin)->post("/work/projects/$project->id/payments", $this->invoice())->assertSessionHasNoErrors();
+        $payment = Payment::sole();
+        $this->post("/work/estimates/{$project->estimates->sole()->id}/decision", ['decision' => 'accepted'])->assertForbidden();
+        $other = User::factory()->create();
+        $this->actingAs($other)->get('/work?customer='.$this->owner->id)->assertOk()
+            ->assertDontSee($this->owner->email)->assertDontSee('Inventory integration')->assertDontSee('invoice.stripe.com');
+        $this->post("/work/estimates/{$project->estimates->sole()->id}/decision", ['decision' => 'accepted'])->assertNotFound();
+        $this->actingAs($this->owner)->post('/work/estimates', $this->offer())->assertForbidden();
+        $this->post("/work/projects/$project->id/updates", ['status' => 'completed', 'body' => 'Done'])->assertForbidden();
+        $this->post("/work/projects/$project->id/payments", $this->invoice())->assertForbidden();
+        $this->post("/work/payments/$payment->id/paid")->assertForbidden();
+        $this->assertNull($payment->refresh()->paid_at);
+    }
+
+    public function test_an_inquiry_must_belong_to_the_selected_customer_and_cannot_be_quoted_twice_while_pending(): void
+    {
+        $id = DB::table('inquiries')->insertGetId([
+            'type' => 'quote', 'user_id' => $this->owner->id, 'name' => 'Tester',
+            'email' => $this->owner->email, 'message' => 'My inquiry', 'admin_notes' => 'Admin only',
+        ]);
+        $other = User::factory()->create();
+        $data = ['inquiry_id' => $id] + $this->offer();
+        $this->actingAs($this->admin)->get("/work?customer=$other->id&inquiry=$id")->assertNotFound();
+        $this->get("/work?customer={$this->owner->id}&inquiry=$id")->assertOk()->assertSee('My inquiry')->assertDontSee('Admin only');
+        $this->post('/work/estimates', ['user_id' => $other->id] + $data)->assertSessionHasErrors('inquiry_id');
+        $this->post('/work/estimates', $data)->assertSessionHasNoErrors();
+        $this->post('/work/estimates', $data)->assertSessionHasNoErrors();
+        $this->post('/work/estimates', ['terms' => 'Different terms'] + $data)->assertSessionHasErrors('request_id');
+        $this->post('/work/estimates', ['inquiry_id' => $id] + $this->offer())->assertSessionHasErrors('inquiry_id');
+        $estimate = Estimate::sole();
+        $this->actingAs($this->owner)->post("/work/estimates/$estimate->id/decision", ['decision' => 'declined'])->assertRedirect('/work');
+        $this->post("/work/estimates/$estimate->id/decision", ['decision' => 'accepted'])->assertSessionHasErrors('decision');
+        $this->assertDatabaseCount('projects', 1);
+        $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'estimating']);
+        $this->actingAs($this->admin)->post('/work/estimates', ['inquiry_id' => $id] + $this->offer())->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'estimate_sent']);
+        $replacement = Estimate::where('status', 'pending')->sole();
+        $this->actingAs($this->owner)->post("/work/estimates/$replacement->id/decision", ['decision' => 'accepted'])->assertRedirect('/work');
+        $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'converted']);
+        $this->assertSame(4, DB::table('inquiry_history')->where('inquiry_id', $id)->count());
+    }
+
+    public function test_invoices_require_a_unique_hosted_url_and_cannot_exceed_unbilled_amount(): void
+    {
+        $project = $this->acceptOffer();
+        $this->actingAs($this->admin);
+        $path = "/work/projects/$project->id/payments";
+        foreach (['http://invoice.stripe.com/i/test', 'https://invoice.stripe.com.invalid/i/test', 'https://invoice.stripe.com@other.test/i/test', 'https://invoice.stripe.com/'] as $url) {
+            $this->post($path, ['invoice_url' => $url] + $this->invoice())->assertSessionHasErrors('invoice_url');
+        }
+        $this->post($path, ['amount' => '0.001'] + $this->invoice())->assertSessionHasErrors('amount');
+        $this->post($path, $this->invoice())->assertSessionHasNoErrors();
+        $this->post($path, ['invoice_url' => 'https://invoice.stripe.com/i/acct_demo/deposit?duplicate=1'] + $this->invoice())
+            ->assertSessionHasErrors('invoice_url');
+        $balance = ['invoice_url' => 'https://invoice.stripe.com/i/acct_demo/balance'] + $this->invoice();
+        $this->post($path, ['amount' => '280.02'] + $balance)->assertSessionHasErrors('amount');
+        $this->post($path, ['amount' => '280.01'] + $balance)->assertSessionHasNoErrors();
+        $this->assertSame(40001, Payment::sum('amount_cents'));
+    }
+
+    public function test_false_customers_and_invalid_estimate_terms_never_create_records(): void
+    {
+        $inactive = User::factory()->create(['is_active' => false]);
+        $this->actingAs($this->admin);
+        foreach ([$inactive->id, $this->admin->id] as $id) {
+            $this->post('/work/estimates', ['user_id' => $id] + $this->offer())->assertSessionHasErrors('user_id');
+        }
+        $this->post('/work/estimates', ['amount' => '0'] + $this->offer())->assertSessionHasErrors('amount');
+        $this->post('/work/estimates', ['terms' => '', 'due_date' => today()->subDay()->toDateString()] + $this->offer())
+            ->assertSessionHasErrors(['terms', 'due_date']);
+        $this->assertDatabaseCount('estimates', 0);
+    }
+
+    public function test_stale_update_retry_cannot_reopen_a_cancelled_project_or_create_an_invoice(): void
+    {
+        $project = $this->acceptOffer();
+        $this->actingAs($this->admin);
+        $url = "/work/projects/$project->id/updates";
+        $update = ['status' => 'in_progress', 'body' => 'Under way', 'request_id' => (string) Str::uuid()];
+        $this->post($url, ['status' => 'unrecognized'] + $update)->assertSessionHasErrors('status');
+        $this->post($url, $update)->assertSessionHasNoErrors();
+        $this->post($url, ['status' => 'cancelled', 'body' => 'Cancelled by customer'])->assertSessionHasNoErrors();
+        $this->post($url, $update)->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $project->refresh()->status);
+        $this->assertDatabaseCount('project_updates', 2);
+        $this->post("/work/projects/$project->id/payments", $this->invoice())->assertSessionHasErrors('amount');
+        $this->assertDatabaseCount('payments', 0);
+    }
+}

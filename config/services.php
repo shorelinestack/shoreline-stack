@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'webhook_retention_days' => env('WEBHOOK_RETENTION_DAYS', 30),
+    'stripe_sandbox' => ['webhook_secret' => env('STRIPE_WEBHOOK_SECRET'), 'mode' => env('STRIPE_MODE'), 'secret' => env('STRIPE_SECRET')],
+    'invoice_drafts' => ['token_hash' => env('INVOICE_DRAFT_TOKEN_HASH')],
 
     /*
     |--------------------------------------------------------------------------

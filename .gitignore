@@ -1,9 +1,16 @@
 /private/
+/.rnd
+/ops/portal-*.sh*
+/ops/stockflow-*
+/ops/package-stockflow*
+/ops/test-stockflow*
+/ops/install-portfolio-gate.sh
 *.log
 .DS_Store
 .env
 .env.backup
 .env.production
+.env.staging
 .phpactor.json
 .phpunit.result.cache
 /.fleet
@@ -14,6 +21,8 @@
 /.zed
 /auth.json
 /node_modules
+/test-results/
+/playwright-report/
 /public/build
 /public/hot
 /public/storage
@@ -32,3 +41,6 @@ Thumbs.db
 /branding/
 /palettes.png
 /shoreline-logo-concepts.png
+
+# Ignore the workspace folder and everything inside it
+workspace/

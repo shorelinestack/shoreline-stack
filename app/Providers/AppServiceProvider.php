@@ -19,6 +19,19 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        $this->app['mail.manager']->extend('graph', static fn (array $config) =>
+            new \App\Mail\GraphTransport($config)
+        );
+
+        \Inertia\Inertia::share('studio', function () {
+            $user = request()->user();
+            if (!$user?->is_admin || !request()->is('admin', 'admin/*', 'work', 'profile')) {
+                return null;
+            }
+            return [
+                'name' => $user->name,
+                'new' => \Illuminate\Support\Facades\DB::table('inquiries')->where('status', 'new')->count(),
+            ];
+        });
     }
 }

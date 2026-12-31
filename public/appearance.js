@@ -21,17 +21,16 @@
   device.addEventListener('change', apply);
   window.addEventListener('storage', restore);
   window.addEventListener('pageshow', restore);
-  document.addEventListener('DOMContentLoaded', () => {
-    const picker = document.getElementById('appearance');
-    picker.value = mode;
-    picker.hidden = false;
-    picker.addEventListener('change', () => {
-      mode = picker.value;
+  // Inertia replaces the header on navigation. Bind each new control in Vue.
+  window.shorelineAppearance = {
+    get mode() { return mode; },
+    select(value) {
+      mode = value;
       apply();
       try {
         if (mode === 'system') localStorage.removeItem(key);
         else localStorage.setItem(key, mode);
-      } catch { /* The control still works for this page. */ }
-    });
-  });
+      } catch { /* Keep the selection in memory when storage is disabled. */ }
+    }
+  };
 })();

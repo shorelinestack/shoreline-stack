@@ -5,7 +5,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB,Route};
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Carbon\CarbonImmutable;
+use App\Support\ConsultationSlot;
+
+require __DIR__.'/accounts.php';
+require __DIR__.'/inquiries.php';
+require __DIR__.'/customers.php';
+require __DIR__.'/catalog.php';
+require __DIR__.'/admin.php';
+require __DIR__.'/work.php';
+require __DIR__.'/collaboration.php';
 
 Route::post('/signup', function(Request $request){
     $user = User::create($request->validate([
@@ -14,17 +22,20 @@ Route::post('/signup', function(Request $request){
         'password'=>'required|string|min:12|max:72|confirmed',
     ]));
     Auth::login($user);
+    $request->session()->forget('security');
     $request->session()->regenerate();
+    event(new \Illuminate\Auth\Events\Registered($user));
     return redirect('/portal');
-})->middleware(['guest','throttle:5,1']);
+})->middleware(['guest','throttle:5,1,signup:']);
 
 Route::post('/login', function(Request $request){
-    if (!Auth::attempt($request->validate(['email'=>'required|email','password'=>'required|string']))) {
+    if (!Auth::attempt($request->validate(['email'=>'required|email','password'=>'required|string']) + ['is_active'=>true])) {
         throw ValidationException::withMessages(['email'=>'Check your email address and password.']);
     }
+    $request->session()->forget('security');
     $request->session()->regenerate();
-    return redirect('/portal');
-})->middleware(['guest','throttle:6,1']);
+    return redirect()->intended('/portal');
+})->middleware(['guest','throttle:6,1,login:']);
 
 Route::post('/logout', function(Request $request){
     Auth::logout();
@@ -43,16 +54,24 @@ Route::post('/requests', function(Request $request){
     ]);
     unset($data['website']);
     if ($data['type']==='consultation') {
-        $when=CarbonImmutable::parse($data['preferred_at'],'America/New_York');
-        $minutes=$when->hour*60+$when->minute;
-        if ($when->isPast() || $minutes<480 || $minutes>1290 || $minutes%30) {
+        $when = ConsultationSlot::fromEastern($data['preferred_at'], now()->toImmutable());
+        if (!$when) {
             throw ValidationException::withMessages(['preferred_at'=>'Choose a future start time between 8 AM and 9:30 PM Eastern.']);
         }
-        $data['preferred_at']=$when->utc();
+        $data['preferred_at']=$when;
     }
-    DB::table('inquiries')->insert($data+['user_id'=>Auth::id(),'created_at'=>now(),'updated_at'=>now()]);
-    return redirect('/contact')->with('received',$data['type']);
-})->middleware('throttle:6,1');
+    $id = DB::table('inquiries')->insertGetId($data+['user_id'=>Auth::id(),'created_at'=>now(),'updated_at'=>now()]);
+    app(\App\Services\StudioMail::class)->inquiry($id, $data['email']);
+    return redirect('/contact')->with('received',$data['type'])->with('reference', sprintf('INQ-%05d', $id));
+})->middleware('throttle:6,1,inquiry:');
+
+Route::get('/portfolio/{slug}', function (Request $request, string $slug) {
+    return Inertia::render('Site', [
+        'section' => 'project',
+        'projectSlug' => $slug,
+        'member' => $request->user()?->only('id','name','email','is_admin'),
+    ]);
+})->whereIn('slug', ['shoreline-stack', 'ember-oak', 'stockflow-api', 'stockflow-web']);
 
 Route::get('/{section?}',function(Request $request,string $section='home'){
     $pages=['home','services','technologies','process','pricing','about','faq','contact','signup','login','portal','inbox','portfolio','privacy'];
@@ -66,7 +85,16 @@ Route::get('/{section?}',function(Request $request,string $section='home'){
     return Inertia::render('Site',[
         'section'=>$section,
         'member'=>$request->user()?->only('id','name','email','is_admin'),
-        'received'=>session('received'),
-        'requests'=>$section==='inbox' ? DB::table('inquiries')->latest()->get() : ($section==='portal' ? DB::table('inquiries')->where('user_id',Auth::id())->latest()->get(['type','message','platform','preferred_at','created_at']) : []),
+        'received'=>session('received'), 'reference'=>session('reference'),
+        'requests'=>$section==='inbox' ? DB::table('inquiries')->latest()->get() : ($section==='portal' ? DB::table('inquiries')->where('user_id',Auth::id())->latest()->get(['id','type','message','platform','preferred_at','created_at','status'])
+            ->map(function ($row) {
+                $row->status = match ($row->status) {
+                    'contacted' => 'Contacted', 'consultation_scheduled' => 'Consultation scheduled',
+                    'estimating' => 'Preparing estimate', 'estimate_sent' => 'Estimate ready',
+                    'converted' => 'Project created', 'awaiting_customer' => 'Awaiting your reply',
+                    'archived', 'closed', 'spam' => 'Closed', default => 'Received',
+                };
+                return $row;
+            }) : []),
     ]);
 });

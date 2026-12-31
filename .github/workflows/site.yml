@@ -1,0 +1,115 @@
+name: Shoreline Stack
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-ci
+          MYSQL_DATABASE: shoreline_rehearsal
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 127.0.0.1:33068:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a stable release at the tip of main
+        if: github.event_name == 'release'
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          [[ "$PRERELEASE" == false ]]
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_sqlite, pdo_mysql, intl, zip
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and test
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist --no-progress
+          php artisan key:generate
+          npm ci --include=dev
+          npm run build
+          vendor/bin/phpunit
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - name: Rehearse MySQL 8 upgrade and database recovery
+        env:
+          APP_ENV: testing
+          DB_HOST: 127.0.0.1
+          DB_PORT: 33068
+          DB_CONNECTION: mysql
+          DB_DATABASE: shoreline_rehearsal
+          DB_USERNAME: root
+          DB_PASSWORD: disposable-ci
+          DB_URL: ""
+        run: |
+          bash ops/mysql-fresh.sh
+          bash ops/mysql-rehearsal.sh
+      - name: Rehearse code rollback
+        run: bash ops/test-rollback.sh
+      - name: Check invoice adapter
+        run: |
+          npm ci --prefix ops/invoice-mcp --ignore-scripts
+          npm --prefix ops/invoice-mcp test
+          node ops/invoice-mcp/integration.mjs
+      - name: Package clean runtime files
+        if: github.event_name == 'release'
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          git archive HEAD app artisan bootstrap composer.json composer.lock config database public resources routes storage | tar -x -C "$RUNNER_TEMP/site"
+          cp -r public/build "$RUNNER_TEMP/site/public/"
+          cd "$RUNNER_TEMP/site"
+          composer install --no-dev --no-scripts --optimize-autoloader --prefer-dist --no-interaction
+          test ! -e .env
+          tar -czf "$RUNNER_TEMP/site.tgz" .
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'release'
+        with:
+          name: website
+          path: ${{ runner.temp }}/site.tgz
+          retention-days: 3
+  deploy:
+    needs: build
+    if: github.event_name == 'release' && vars.PRODUCTION_READY == 'true'
+    environment: production
+    concurrency: shoreline-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: website
+      - name: Send release to restricted SSH account
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.KNOWN_HOSTS }}
+          TARGET: ${{ secrets.SSH_TARGET }}
+        run: |
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/hosts"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/hosts" \
+            -i "$RUNNER_TEMP/key" "$TARGET" "deploy $GITHUB_SHA $GITHUB_RUN_NUMBER" < site.tgz
