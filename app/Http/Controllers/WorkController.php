@@ -156,8 +156,13 @@ class WorkController extends Controller
 
     public function beginEstimate(Request $request, int $id): RedirectResponse
     {
-        $request->validate(['user_id' => 'required|integer|min:1']);
-        $project = $this->workflow->beginEstimate($id, $request->integer('user_id'));
+        $request->validate([
+            'create_customer' => 'sometimes|boolean',
+            'user_id' => 'required_unless:create_customer,true|prohibited_if:create_customer,true|integer|min:1',
+        ]);
+        $project = $request->boolean('create_customer')
+            ? $this->workflow->beginGuestEstimate($id)
+            : $this->workflow->beginEstimate($id, $request->integer('user_id'));
 
         return to_route('estimates.create', [
             'customer' => $project->user_id, 'project' => $project->id, 'inquiry' => $id,

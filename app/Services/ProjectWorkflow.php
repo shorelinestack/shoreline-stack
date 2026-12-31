@@ -10,6 +10,8 @@ use App\Models\ProjectUpdate;
 use App\Models\User;
 use App\Support\Usd;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -23,6 +25,40 @@ final class ProjectWorkflow
                 throw ValidationException::withMessages(['user_id' => 'Choose an active customer.']);
             }
             return $this->replay(Project::class, $data) ?? Project::create($data);
+        });
+    }
+
+    public function createInquiryCustomer(int $id): User
+    {
+        return DB::transaction(function () use ($id) {
+            $inquiry = DB::table('inquiries')->lockForUpdate()->find($id);
+            abort_unless($inquiry, 404);
+            if ($inquiry->user_id) {
+                throw ValidationException::withMessages(['user_id' => 'This inquiry already has a customer.']);
+            }
+            $duplicate = ['user_id' => 'This email is already in use. Select an existing customer to link manually.'];
+            if (User::whereRaw('LOWER(email) = LOWER(?)', [$inquiry->email])->exists()) {
+                throw ValidationException::withMessages($duplicate);
+            }
+
+            try {
+                $customer = User::create([
+                    'name' => $inquiry->name, 'email' => $inquiry->email, 'password' => Str::random(48),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages($duplicate);
+            }
+            DB::table('inquiries')->where('id', $id)->update(['user_id' => $customer->id, 'updated_at' => now()]);
+            \App\Services\InquiryHistory::append($id, ['type' => 'activity', 'body' => "Created and linked customer #{$customer->id}."]);
+            return $customer;
+        });
+    }
+
+    public function beginGuestEstimate(int $id): Project
+    {
+        return DB::transaction(function () use ($id) {
+            $customer = $this->createInquiryCustomer($id);
+            return $this->beginEstimate($id, $customer->id);
         });
     }
 

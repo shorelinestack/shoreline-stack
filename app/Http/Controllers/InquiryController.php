@@ -3,14 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -51,28 +49,9 @@ class InquiryController extends Controller
         return $inquiry;
     }
 
-    public function customer(int $id): RedirectResponse
+    public function customer(int $id, \App\Services\ProjectWorkflow $workflow): RedirectResponse
     {
-        DB::transaction(function () use ($id) {
-            $inquiry = $this->lockedInquiry($id);
-            if ($inquiry->user_id) {
-                throw ValidationException::withMessages(['user_id' => 'This inquiry already has a customer.']);
-            }
-            $duplicate = ['user_id' => 'This email is already in use. Select an existing customer to link manually.'];
-            if (User::whereRaw('LOWER(email) = LOWER(?)', [$inquiry->email])->exists()) {
-                throw ValidationException::withMessages($duplicate);
-            }
-
-            try {
-                $customer = User::create([
-                    'name' => $inquiry->name, 'email' => $inquiry->email, 'password' => Str::random(48),
-                ]);
-            } catch (UniqueConstraintViolationException) {
-                throw ValidationException::withMessages($duplicate);
-            }
-            DB::table('inquiries')->where('id', $id)->update(['user_id' => $customer->id, 'updated_at' => now()]);
-            \App\Services\InquiryHistory::append($id, ['type' => 'activity', 'body' => "Created and linked customer #{$customer->id}."]);
-        });
+        $workflow->createInquiryCustomer($id);
 
         return redirect("/admin/inquiries/$id")->with('admin_notice',
             'Customer created and linked. No email sent. They can use Forgot password to set a password.');

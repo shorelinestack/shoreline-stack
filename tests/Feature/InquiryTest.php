@@ -32,6 +32,28 @@ class InquiryTest extends TestCase
         $this->url = '/admin/inquiries/'.$this->id;
     }
 
+    public function test_guest_estimate_creates_customer_and_project_once_and_requires_explicit_link_for_matches(): void
+    {
+        $this->actingAs($this->admin);
+        $url = "/work/inquiries/$this->id/estimate";
+        $data = ['create_customer'=>true];
+        $existing = User::factory()->create(['email'=>'alex@example.test']);
+        $this->post($url, $data)->assertSessionHasErrors('user_id');
+        $this->assertDatabaseMissing('projects', ['user_id'=>$existing->id]);
+        DB::table('inquiries')->where('id',$this->id)->update(['email'=>'new@example.test','status'=>'archived']);
+        $this->post($url, $data)->assertSessionHasErrors('inquiry');
+        $this->assertDatabaseMissing('users', ['email'=>'new@example.test']);
+        DB::table('inquiries')->where('id',$this->id)->update(['status'=>'new']);
+        $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
+        $customer = User::where('email','new@example.test')->sole();
+        $this->assertSame('Alex Lee', $customer->name);
+        $this->assertFalse((bool) $customer->is_admin);
+        $this->assertNull($customer->email_verified_at);
+        $this->post($url, $data)->assertSessionHasErrors('user_id');
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'user_id'=>$customer->id,'project_id'=>$customer->projects()->sole()->id]);
+        $this->assertDatabaseCount('estimates', 0);
+    }
+
     public function test_begin_estimate_links_one_project_without_sending_and_reuses_it_on_retry(): void
     {
         $owner = User::factory()->create(['name'=>'Robin Sample']);

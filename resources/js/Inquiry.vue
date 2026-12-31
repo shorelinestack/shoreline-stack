@@ -21,11 +21,12 @@ const reply = useForm({ subject: '', body: '', request_id: '' })
 const note = useForm({ body: '', request_id: '' })
 const removal = useForm({})
 const starter = useForm({})
-const canBegin = computed(()=>assigned.value?.is_active && !props.hasEstimate &&
+const guest = computed(()=>!props.inquiry.user_id && !match.value)
+const canBegin = computed(()=>(guest.value || assigned.value?.is_active) && !props.hasEstimate &&
   !['closed','archived','spam','converted'].includes(props.inquiry.status) &&
   (!props.inquiry.project_id || (props.linkedProject && props.linkedProject.status!=='cancelled')))
 function beginEstimate() {
-  starter.transform(()=>({user_id:assigned.value.id})).post('/work/inquiries/'+props.inquiry.id+'/estimate')
+  starter.transform(()=>guest.value ? {create_customer:true} : {user_id:assigned.value.id}).post('/work/inquiries/'+props.inquiry.id+'/estimate')
 }
 function deleteNote(id) {
   if (busy.value || !window.confirm('Permanently delete this internal note? This cannot be undone.')) return
@@ -155,16 +156,18 @@ function reuse(entry) {
             </div>
           </template>
           <p v-else-if="inquiry.project_id">Linked project unavailable.</p>
-          <p v-else-if="!assigned">Create or link a customer above to choose a project.</p>
+          <p v-else-if="guest && canBegin">We’ll create a customer record for <strong>{{inquiry.name}}</strong> ({{inquiry.email}}), link a new project to this inquiry, and open an estimate with the title and scope filled in. Nothing is sent until you select Send estimate.</p>
+          <p v-else-if="!assigned && match">This email matches an existing account. Confirm the customer using Link existing customer above before creating an estimate.</p>
+          <p v-else-if="!assigned">No project linked yet.</p>
           <p v-else-if="!assigned.is_active">This customer account is inactive.</p>
-          <p v-else-if="canBegin">Begin estimate creates a project for this inquiry. You can review the estimate before sending.</p>
+          <p v-else-if="canBegin">We’ll link a new project to this inquiry and open an estimate with the title and scope filled in for your review.</p>
           <p v-else>No project linked yet.</p>
         </div>
         <small v-if="settings.isDirty">Save or cancel your changes to continue.</small>
         <div v-else class="row">
           <Link v-if="assigned && linkedProject" class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+linkedProject.id+'&inquiry='+inquiry.id">View project →</Link>
           <button v-if="canBegin" class="btn small" :disabled="busy" @click="beginEstimate">
-            <FilePlus2 :size="17"/> {{starter.processing?'Opening estimate…':'Begin estimate'}}
+            <FilePlus2 :size="17"/> {{starter.processing?'Opening estimate…':'Create estimate'}}
           </button>
           <Link v-if="assigned?.is_active && !inquiry.project_id" class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
         </div>
@@ -238,6 +241,8 @@ h2{margin:0;font-size:22px}
 .workflow [role=alert]{grid-column:1/-1}
 .workflow-actions{justify-content:flex-end}
 .project{gap:18px}
+.project>div:first-child{width:100%}
+.project>div.row{margin-left:auto}
 .project h3{font-size:18px;font-weight:650;margin:10px 0 6px}
 .project p{margin-top:6px}
 @media(max-width:1000px){.workflow-actions{justify-self:end}}
