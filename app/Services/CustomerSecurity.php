@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\DB;
 
 final class CustomerSecurity
 {
+    public static function emailAvailable(): bool
+    {
+        return config('app.env') !== 'production' || !in_array(config('mail.default'), ['array', 'log'], true);
+    }
+
     public static function policy(): object
     {
         return DB::table('customer_security')->find(1);

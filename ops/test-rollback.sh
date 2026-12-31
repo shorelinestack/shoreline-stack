@@ -30,11 +30,14 @@ curl(){
         echo "data-page= /build/assets/app-${stale:-$version}.js" > shared/probe.html
     fi
 }
-export -f id curl
+sudo(){ [[ $* == '-n /usr/bin/systemctl reload php8.4-fpm.service' ]] && echo reload >> reloads; }
+sleep(){ :; }
+export -f id curl sudo sleep
 for failure in stale wrong_js; do
     if env "$failure=a" bash receiver production rollback; then exit 1; fi
     [[ $(readlink current) == releases/a && $(readlink previous) == releases/b ]]
 done
+[[ $(wc -l < reloads) == 4 ]]
 bash receiver production rollback
 [[ $(readlink current) == releases/b && $(readlink previous) == releases/a ]]
 export bad=releases/a

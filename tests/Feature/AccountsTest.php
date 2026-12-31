@@ -33,6 +33,22 @@ class AccountsTest extends TestCase
         ]);
     }
 
+    public function test_signup_without_delivery_keeps_email_unverified_and_allows_portal(): void
+    {
+        config(['app.env' => 'production']);
+        config(['mail.default' => 'array']);
+        $this->post('/signup', [
+            'name' => 'River', 'email' => 'river@example.test',
+            'password' => self::NEW_PASSWORD, 'password_confirmation' => self::NEW_PASSWORD,
+        ])->assertRedirect('/portal');
+        $user = User::firstOrFail();
+        $this->assertAuthenticatedAs($user);
+        $this->get('/portal')->assertOk();
+        $this->post('/email/verification-notification')->assertRedirect('/profile');
+        Notification::assertNothingSent();
+        $this->assertFalse($user->fresh()->hasVerifiedEmail());
+    }
+
     public function test_signup_cannot_grant_admin_and_verification_rejects_tampered_links(): void
     {
         $this->post('/signup', [

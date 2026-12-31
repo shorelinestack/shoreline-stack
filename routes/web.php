@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\{Auth,DB,Route};
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use App\Support\ConsultationSlot;
+use App\Services\CustomerSecurity;
 
 Route::get('/status', [\App\Http\Controllers\StatusController::class, 'page']);
 
@@ -26,7 +27,9 @@ Route::post('/signup', function(Request $request){
     Auth::login($user);
     $request->session()->forget('security');
     $request->session()->regenerate();
-    event(new \Illuminate\Auth\Events\Registered($user));
+    if (CustomerSecurity::emailAvailable()) {
+        event(new \Illuminate\Auth\Events\Registered($user));
+    }
     return redirect('/portal');
 })->middleware(['guest','throttle:5,1,signup:']);
 
@@ -87,6 +90,7 @@ Route::get('/{section?}',function(Request $request,string $section='home'){
     if (Auth::check() && in_array($section,['signup','login'])) return redirect('/portal');
     return Inertia::render('Site',[
         'appVersion' => config('app.version'),
+        'emailAvailable'=>CustomerSecurity::emailAvailable(),
         'section'=>$section,
         'member'=>$request->user()?->only('id','name','email','is_admin'),
         'received'=>session('received'), 'reference'=>session('reference'),

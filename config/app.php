@@ -3,7 +3,7 @@
 $manifest = dirname(__DIR__).'/release.json';
 $release = is_file($manifest)
     ? json_decode(file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR)
-    : ['version' => '1.0.0-dev', 'build' => null, 'built_at' => null];
+    : ['version' => '1.0.1-dev', 'build' => null, 'built_at' => null];
 
 return [
 
