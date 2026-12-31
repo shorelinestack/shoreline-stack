@@ -16,10 +16,12 @@ function submitProject(form, url) {
 }
 const projectForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, title:'', request_id:crypto.randomUUID()})
 const linkForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, project_id:null})
+const linkedProject = props.projects.find(p=>p.id===props.inquiry?.project_id)
+const defaultTitle = linkedProject ? Array.from('Estimate for '+linkedProject.title).slice(0,160).join('') : ''
 const estimate = useForm({
   revision_of: source?.id,
   project_id: source?.project_id ?? props.inquiry?.project_id ?? initialProject,
-  user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? '', scope: source?.scope ?? '',
+  user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? defaultTitle, scope: source?.scope ?? props.inquiry?.message ?? '',
   terms: source?.terms ?? '', due_date: source?.due_date ?? '', amount: source ? (source.amount_cents/100).toFixed(2) : '',
   lines: (source?.lines ?? []).map(line => ({
     service_id: Number(line.service_id), quantity: Number(line.quantity),

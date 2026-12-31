@@ -13,6 +13,7 @@ Route::prefix('work')->middleware('auth')->controller(WorkController::class)->gr
         Route::get('/projects/create', 'index')->name('projects.create');
         Route::get('/projects/link', 'index')->name('projects.link');
         Route::get('/estimates/create', 'index')->name('estimates.create');
+        Route::post('/inquiries/{id}/estimate', 'beginEstimate')->whereNumber('id');
         Route::post('/projects/link', 'linkProject');
         Route::match(['get', 'patch'], '/projects/{project}/sensitive-data', 'sensitiveData')->whereNumber('project');
         Route::patch('/projects/{project}', 'details')->whereNumber('project');

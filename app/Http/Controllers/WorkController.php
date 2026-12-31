@@ -154,6 +154,16 @@ class WorkController extends Controller
         return $this->customerPage($project, 'Project details saved.');
     }
 
+    public function beginEstimate(Request $request, int $id): RedirectResponse
+    {
+        $request->validate(['user_id' => 'required|integer|min:1']);
+        $project = $this->workflow->beginEstimate($id, $request->integer('user_id'));
+
+        return to_route('estimates.create', [
+            'customer' => $project->user_id, 'project' => $project->id, 'inquiry' => $id,
+        ]);
+    }
+
     public function linkProject(Request $request): RedirectResponse
     {
         $data = $request->validate(['user_id'=>'required|integer|min:1','project_id'=>'required|integer|min:1','inquiry'=>'required|integer|min:1']);

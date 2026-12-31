@@ -20,16 +20,21 @@ const customer = useForm({})
 const reply = useForm({ subject: '', body: '', request_id: '' })
 const note = useForm({ body: '', request_id: '' })
 const removal = useForm({})
+const starter = useForm({})
+const canBegin = computed(()=>assigned.value?.is_active && !props.hasEstimate &&
+  !['closed','archived','spam','converted'].includes(props.inquiry.status) &&
+  (!props.inquiry.project_id || (props.linkedProject && props.linkedProject.status!=='cancelled')))
+function beginEstimate() {
+  starter.transform(()=>({user_id:assigned.value.id})).post('/work/inquiries/'+props.inquiry.id+'/estimate')
+}
 function deleteNote(id) {
   if (busy.value || !window.confirm('Permanently delete this internal note? This cannot be undone.')) return
   removal.delete(endpoint.value + '/notes/' + id, {preserveScroll:true, preserveState:true})
 }
-const busy = computed(() => [settings, customer, reply, note, removal].some(form => form.processing))
+const busy = computed(() => [settings, customer, reply, note, removal, starter].some(form => form.processing))
 const linking = ref(false)
 const nextStep = computed(()=>({
   new:['Mark contacted','contacted'],
-  contacted:['Start estimating','estimating'],
-  consultation_scheduled:['Start estimating','estimating'],
   awaiting_customer:['Resume review','contacted']
 })[props.inquiry.status])
 function advance() {
@@ -152,17 +157,18 @@ function reuse(entry) {
           <p v-else-if="inquiry.project_id">Linked project unavailable.</p>
           <p v-else-if="!assigned">Create or link a customer above to choose a project.</p>
           <p v-else-if="!assigned.is_active">This customer account is inactive.</p>
+          <p v-else-if="canBegin">Begin estimate creates a project for this inquiry. You can review the estimate before sending.</p>
           <p v-else>No project linked yet.</p>
         </div>
         <small v-if="settings.isDirty">Save or cancel your changes to continue.</small>
-        <div v-else-if="assigned && linkedProject" class="row">
-          <Link class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+linkedProject.id+'&inquiry='+inquiry.id">View project →</Link>
-          <Link v-if="assigned.is_active && !hasEstimate && linkedProject.status!=='cancelled'" class="btn small" :href="'/work/estimates/create?customer='+assigned.id+'&inquiry='+inquiry.id">{{inquiry.status==='estimating'?'Create estimate':'Add estimate'}}</Link>
+        <div v-else class="row">
+          <Link v-if="assigned && linkedProject" class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+linkedProject.id+'&inquiry='+inquiry.id">View project →</Link>
+          <button v-if="canBegin" class="btn small" :disabled="busy" @click="beginEstimate">
+            <FilePlus2 :size="17"/> {{starter.processing?'Opening estimate…':'Begin estimate'}}
+          </button>
+          <Link v-if="assigned?.is_active && !inquiry.project_id" class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
         </div>
-        <div v-else-if="assigned?.is_active && !inquiry.project_id" class="row">
-          <Link class="btn small" :href="'/work/projects/create?customer='+assigned.id+'&inquiry='+inquiry.id"><FilePlus2 :size="17"/> New project</Link>
-          <Link class="btn small secondary" :href="'/work/projects/link?customer='+assigned.id+'&inquiry='+inquiry.id">Add to existing project</Link>
-        </div>
+        <small v-for="error in starter.errors" role="alert">{{error}}</small>
       </section>
 
       <section class="card composer">

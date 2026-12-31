@@ -26,6 +26,39 @@ final class ProjectWorkflow
         });
     }
 
+    public function beginEstimate(int $id, int $customerId): Project
+    {
+        return DB::transaction(function () use ($id, $customerId) {
+            $customer = User::where('is_admin', false)->where('is_active', true)->lockForUpdate()->findOrFail($customerId);
+            $row = DB::table('inquiries')->where('user_id', $customerId)->lockForUpdate()->find($id);
+            abort_unless($row, 404);
+            if (in_array($row->status, ['closed', 'archived', 'spam', 'converted'], true)) {
+                throw ValidationException::withMessages(['inquiry' => 'Reopen this inquiry before estimating.']);
+            }
+            if (Estimate::where('inquiry_id', $id)->whereIn('status', ['pending', 'accepted'])->exists()) {
+                throw ValidationException::withMessages(['inquiry' => 'This inquiry already has a pending or accepted estimate.']);
+            }
+
+            if ($row->project_id) {
+                $project = $customer->projects()->lockForUpdate()->findOrFail($row->project_id);
+                if ($project->status === 'cancelled' || $project->estimates()->where('status', 'pending')->exists()) {
+                    throw ValidationException::withMessages(['project' => 'The project is cancelled or already has an estimate awaiting a decision.']);
+                }
+            } else {
+                $suffix = ' - INQ-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
+                // Leave room for the estimate title prefix and preserve the full reference.
+                $name = mb_substr($customer->name, 0, 160 - strlen('Estimate for '.$suffix));
+                $project = $this->attachProject($id, ['user_id' => $customerId, 'title' => $name.$suffix]);
+            }
+            if ($row->status !== 'estimating') {
+                InquiryHistory::recordChanges($id, $row, ['status' => 'estimating']);
+                DB::table('inquiries')->where('id', $id)->update(['status' => 'estimating', 'updated_at' => now()]);
+            }
+
+            return $project;
+        });
+    }
+
     public function attachProject(int $id, array $data): Project
     {
         return DB::transaction(function () use ($id, $data) {
