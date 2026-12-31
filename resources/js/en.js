@@ -36,7 +36,7 @@ export const plans = [['Starter',2,95],['Essential',5,225],['Professional',10,40
 
 const local = ['localhost','127.0.0.1'].includes(location.hostname)
 const liveDemos = {
-  'ember-oak': import.meta.env.VITE_EMBER_DEMO_URL || null,
+  'ember-oak': import.meta.env.VITE_EMBER_DEMO_URL || 'https://restaurant.shorelinestack.com/',
   'stockflow-api': 'https://api.shorelinestack.com/',
   'stockflow-web': 'https://inventory.shorelinestack.com/',
 }
