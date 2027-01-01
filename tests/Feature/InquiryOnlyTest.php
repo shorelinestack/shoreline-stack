@@ -38,6 +38,38 @@ class InquiryOnlyTest extends TestCase
         $this->get('/admin')->assertOk();
     }
 
+    public function test_admin_can_switch_modes_and_override_has_priority(): void
+    {
+        config(['app.inquiry_only'=>false]);
+        $admin = User::factory()->create(['is_admin'=>true]);
+        $endpoint = '/admin/settings/access';
+        $this->actingAs($admin)->put($endpoint, ['access_mode'=>'existing','current_password'=>'wrong'])
+            ->assertSessionHasErrors('current_password');
+        foreach (['existing','inquiry','open'] as $mode) {
+            $this->actingAs($admin)->put($endpoint, ['access_mode'=>$mode,'current_password'=>'password'])
+                ->assertRedirect('/admin/settings');
+            $this->get('/admin/settings')->assertInertia(fn ($page) => $page->where('accessMode', $mode));
+            $this->post('/logout');
+            $this->get('/contact')->assertOk();
+            if ($mode === 'existing') {
+                $this->get('/signup')->assertRedirect('/login');
+                $this->post('/signup')->assertForbidden();
+                $this->get('/login')->assertOk();
+                $customer = User::factory()->create();
+                $this->post('/login', ['email'=>$customer->email,'password'=>'password'])->assertRedirect('/profile');
+                $this->put($endpoint, ['access_mode'=>'open','current_password'=>'password'])->assertForbidden();
+                $this->post('/logout');
+            } elseif ($mode === 'inquiry') {
+                $this->get('/login')->assertRedirect('/portal');
+            } else {
+                $this->get('/signup')->assertOk();
+            }
+        }
+        config(['app.inquiry_only'=>true]);
+        $this->actingAs($admin)->put($endpoint, ['access_mode'=>'open','current_password'=>'password'])->assertForbidden();
+        $this->assertDatabaseHas('customer_security', ['id'=>1,'access_mode'=>'open']);
+    }
+
     public function test_guest_can_submit_an_inquiry(): void
     {
         $this->get('/contact')->assertOk();

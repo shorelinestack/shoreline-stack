@@ -11,7 +11,12 @@ class EnsureActiveAccount
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (config('app.inquiry_only')) {
+        if ($request->is('status') && !$request->user()) return $next($request);
+        $mode = \App\Services\CustomerSecurity::accessMode();
+        if ($mode === 'existing' && $request->is('signup')) {
+            return $request->isMethod('GET') ? redirect('/login') : response('Registration is closed.', 403);
+        }
+        if ($mode === 'inquiry') {
             if ($request->user() && !$request->user()->is_admin) {
                 Auth::logout();
                 $request->session()->invalidate();

@@ -21,7 +21,7 @@ final class NotifyWorkChange
             'payment_requested' => ['Your invoice is ready', false],
             'payment_paid' => ['Payment recorded', false],
         };
-        if (!$studio && config('app.inquiry_only')) return;
+        if (!$studio && (\App\Services\CustomerSecurity::accessMode() === 'inquiry')) return;
         $recipient = $studio ? config('mail.studio') : User::where('is_active', true)->whereKey($event->userId)->value('email');
         if ($recipient) {
             $projectEvent = in_array($event->type, ['milestone_updated','studio_comment','customer_comment'], true);

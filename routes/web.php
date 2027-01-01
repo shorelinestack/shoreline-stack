@@ -11,7 +11,7 @@ use App\Services\CustomerSecurity;
 Route::get('/status', [\App\Http\Controllers\StatusController::class, 'page']);
 
 Route::get('/admin/login', function () {
-    if (!config('app.inquiry_only')) return redirect('/login');
+    if (CustomerSecurity::accessMode() !== 'inquiry') return redirect('/login');
     if (Auth::check()) return redirect('/admin');
     return Inertia::render('Site', [
         'section'=>'login', 'appVersion'=>config('app.version'), 'emailAvailable'=>false,
@@ -19,7 +19,7 @@ Route::get('/admin/login', function () {
 });
 
 Route::post('/admin/login', function (Request $request) {
-    abort_unless(config('app.inquiry_only'), 404);
+    abort_unless(CustomerSecurity::accessMode() === 'inquiry', 404);
     $credentials = $request->validate(['email'=>'required|email','password'=>'required|string']);
     if (!Auth::attempt($credentials + ['is_admin'=>true,'is_active'=>true])) {
         throw ValidationException::withMessages(['email'=>'Check your email address and password.']);
@@ -103,7 +103,7 @@ Route::get('/{section?}',function(Request $request,string $section='home'){
     if ($request->has('page') && in_array($request->query('page'),$pages,true)) {
         return redirect('/'.$request->query('page'));
     }
-    if (config('app.inquiry_only') && $section==='portal') {
+    if (CustomerSecurity::accessMode() === 'inquiry' && $section==='portal') {
         if (Auth::check()) return redirect('/admin');
         return Inertia::render('Site', ['section'=>'portal','appVersion'=>config('app.version')]);
     }
