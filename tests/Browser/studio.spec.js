@@ -168,7 +168,7 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await expect(page.getByTestId('service-breakdown').first()).toContainText('Small software repair')
   await expect(page.getByText('Total before tax').first()).toBeVisible()
   await expect(page.getByRole('heading',{name:'Project details',exact:true})).toBeVisible()
-  await expect(page.getByText('Accept a CSV upload',{exact:true})).toBeVisible()
+  await expect(page.getByRole('paragraph').filter({hasText:'Accept a CSV upload'})).toBeVisible()
   const milestones=page.getByRole('listitem').filter({hasText:/Milestone [0-9]+ ·/})
   await expect(milestones).toHaveText([/Milestone 1 · Preview.*Day 2/, /Milestone 2 · Delivery.*Day 6/])
   await page.getByRole('button',{name:'View activity'}).first().click()
