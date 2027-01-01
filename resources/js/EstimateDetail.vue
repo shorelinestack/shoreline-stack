@@ -5,7 +5,6 @@ import {Head,Link,useForm} from '@inertiajs/vue3'
 import EstimateVersions from './EstimateVersions.vue'
 import DocumentActivity from './DocumentActivity.vue'
 import EstimateSummary from './EstimateSummary.vue'
-import ServiceBreakdown from './ServiceBreakdown.vue'
 const props=defineProps(['offer','customer','isAdmin','notice','projects','canRevise'])
 const path='/work/estimates/'+props.offer.id
 const reference=(prefix,id)=>prefix+'-'+String(id).padStart(5,'0')
@@ -43,7 +42,6 @@ function convert(){
       <h1>{{offer.title}}</h1>
       <strong>{{(offer.amount_cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})}} before tax · Target {{offer.due_date}}</strong>
       <h2>Scope of work</h2><p>{{offer.scope}}</p>
-      <ServiceBreakdown :lines="offer.lines"/>
       <EstimateSummary :offer="offer"/>
       <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevise"/></div>
       <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>

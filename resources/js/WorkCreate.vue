@@ -86,15 +86,15 @@ function toggleCustomer() {
         <section class="context summary" aria-labelledby="customer-title">
           <h2 id="customer-title">Customer</h2>
           <strong>{{customer.name}}</strong>
+          <div class="flex flex-wrap gap-x-5 gap-y-1">
+            <a :href="'mailto:'+customer.email">{{customer.email}}</a>
+            <a v-if="customer.phone" :href="'tel:'+customer.phone">{{customer.phone}}</a>
+          </div>
           <div v-if="defaults.length" class="loyalty">
             <b>Default discounts</b>
             <span v-for="d in defaults" :key="d.discount_id">{{d.description}} · {{d.type==='fixed'?'$'+d.value:d.value+'%'}}
               {{estimate.lines.some(l=>l.discounts?.some(a=>a.discount_id===d.discount_id))?'':'(not applied)'}}
             </span>
-          </div>
-          <div class="flex flex-wrap gap-x-5 gap-y-1">
-            <a :href="'mailto:'+customer.email">{{customer.email}}</a>
-            <a v-if="customer.phone" :href="'tel:'+customer.phone">{{customer.phone}}</a>
           </div>
         </section>
         <section v-if="linkedProject" class="context summary" aria-labelledby="project-title">
@@ -176,10 +176,6 @@ function toggleCustomer() {
             <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
             <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
             <label>Estimated start<input name="estimated_start" type="date" v-model="estimate.estimated_start"></label>
-            <div class="pair">
-              <label>Customer requirements<textarea v-model="estimate.requirements" placeholder="Content, photos, access…" rows="2" maxlength="4000"/></label>
-              <label>Potential blockers<textarea v-model="estimate.blockers" placeholder="Third-party approvals…" rows="2" maxlength="4000"/></label>
-            </div>
           </section>
           <section class="block">
             <h2>Milestones</h2>
@@ -190,6 +186,13 @@ function toggleCustomer() {
             <h2>Payment</h2>
             <label>Estimated total before tax (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
             <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
+          </section>
+          <section class="block">
+            <h2>Customer blockers / requirements</h2>
+            <div class="pair">
+              <label>Customer requirements<textarea v-model="estimate.requirements" placeholder="Content, photos, access…" rows="2" maxlength="4000"/></label>
+              <label>Potential blockers<textarea v-model="estimate.blockers" placeholder="Third-party approvals…" rows="2" maxlength="4000"/></label>
+            </div>
           </section>
           <section class="block">
             <h2>Completion</h2>

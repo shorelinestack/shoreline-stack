@@ -417,9 +417,7 @@ function submit(form, path) {
             <small>Estimate #{{ offer.id }} · v{{offer.current_version}} · {{ projectName(offer.project_id) }}</small>
             <div class="row"><h3>{{ offer.title }}</h3><em>{{ money(offer.amount_cents) }} before applicable tax</em></div>
             <p class="copy">{{ offer.scope }}</p>
-            <ServiceBreakdown :lines="offer.lines" />
             <EstimateSummary :offer="offer"/>
-            <small>Estimated completion · {{ date(offer.due_date) }}</small>
             <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevisit(offer)"/></div>
             <form v-if="!isAdmin && declining===offer.id" @submit.prevent="decide(offer.id, 'declined')">
               <label>Reason for declining (optional)
@@ -442,7 +440,6 @@ function submit(form, path) {
               <Link v-if="isAdmin && offer.status==='accepted'" class="btn small" :href="'/work/estimates/'+offer.id">Convert estimate</Link>
               <small>{{ money(offer.amount_cents) }} · {{ date(offer.due_date) }}</small>
               <p class="copy">{{ offer.scope }}</p>
-              <ServiceBreakdown :lines="offer.lines" />
               <EstimateSummary :offer="offer"/>
               <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevisit(offer)"/></div>
               <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>

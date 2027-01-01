@@ -1,7 +1,6 @@
 <script setup>
 import {ref} from 'vue'
 import {Link} from '@inertiajs/vue3'
-import ServiceBreakdown from './ServiceBreakdown.vue'
 import EstimateSummary from './EstimateSummary.vue'
 const props=defineProps(['offer','restore'])
 const dialog=ref(null)
@@ -15,7 +14,6 @@ const url=v=>'/work/estimates/create?customer='+props.offer.user_id+'&revision='
       <summary>v{{v.version}} · {{v.version===offer.current_version?'Current':'Superseded'}} · {{v.snapshot.title}}</summary>
       <p>{{v.snapshot.scope}}</p>
       <p>Target {{v.snapshot.due_date}}</p>
-      <ServiceBreakdown :lines="v.snapshot.lines"/>
       <EstimateSummary :offer="v.snapshot"/>
       <p v-if="v.change_request">Requested changes · {{v.change_request}}</p>
       <p v-for="entry in v.declines">Declined · {{entry.reason || 'No reason provided'}}</p>
