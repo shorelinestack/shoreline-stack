@@ -129,7 +129,7 @@ final class ProjectWorkflow
     {
         return DB::transaction(function () use ($data) {
             $customer = User::where('is_active',true)->where('is_admin',false)->lockForUpdate()->findOrFail($data['user_id']);
-            if (Estimate::where('request_id',$data['request_id'])->exists()) {
+            if (\App\Models\EstimateVersion::where('request_id',$data['request_id'])->exists() || Estimate::where('request_id',$data['request_id'])->exists()) {
                 throw ValidationException::withMessages(['request_id'=>'This estimate has already been sent.']);
             }
             foreach (['project_id'=>'projects','inquiry_id'=>'inquiries','revision_of'=>'estimates'] as $key=>$table) {
@@ -165,7 +165,17 @@ final class ProjectWorkflow
             }
             $version = $data['version'] ?? 0;
             unset($data['version']);
-            if ($previous = $this->replay(Estimate::class, $data)) {
+            $restore = $data['restored_from'] ?? null;
+            unset($data['restored_from']);
+            $retry = array_diff_key($data,array_flip(['base_version','revision_of']));
+            if (!empty($data['request_id']) && ($sent = \App\Models\EstimateVersion::where('request_id',$data['request_id'])->first())) {
+                if ($sent->estimate_id != ($data['revision_of'] ?? $sent->estimate_id) || $sent->restored_from != $restore ||
+                    $sent->version !== (isset($data['revision_of']) ? (int)($data['base_version'] ?? 1)+1 : 1) ||
+                    !Estimate::whereKey($sent->estimate_id)->where('current_version',$sent->version)->exists()) {
+                    throw ValidationException::withMessages(['request_id'=>'This submission is no longer current.']);
+                }
+            }
+            if ($previous = $this->replay(Estimate::class, $retry)) {
                 return $previous;
             }
             $draft = $this->lockDraft($data + ['version'=>$version]);
@@ -197,12 +207,25 @@ final class ProjectWorkflow
                 }
             }
             $data['project_id'] = $project?->id;
-            $data['lines'] = ServiceLines::snapshot($data['lines']);
-            $estimate = Estimate::create($data);
-            if (isset($source) && $source->status === 'needs_revision') {
-                $source->status = 'revised';
-                $source->save();
+            if ($restore && (!isset($source) || $restore >= $source->current_version || !$source->versions()->where('version',$restore)->exists())) {
+                throw ValidationException::withMessages(['decision'=>'Select a previous version of this estimate.']);
             }
+            unset($data['revision_of'],$data['base_version']);
+            $data['lines'] = ServiceLines::snapshot($data['lines']);
+            if (isset($source)) {
+                $source->assertVersion((int)($data['base_version'] ?? 1));
+                $source->activeVersion();
+                $estimate = $source;
+                $estimate->fill($data);
+                $estimate->current_version++;
+                $estimate->status = 'pending';
+                $estimate->request_id = $data['request_id'] ?? null;
+                $estimate->decided_at = $estimate->declines = $estimate->change_request = null;
+                $estimate->save();
+            } else {
+                $estimate = Estimate::create($data)->refresh();
+            }
+            $estimate->captureVersion($restore);
             if ($draft) DB::table('estimate_drafts')->where('id',$draft->id)->delete();
             if (isset($inquiry) && !$prior && $project) {
                 DB::table('inquiries')->where('id', $inquiry->id)->update(['project_id'=>$project->id]);
@@ -231,13 +254,14 @@ final class ProjectWorkflow
         return $latest;
     }
 
-    public function reconsider(int $customer, int $id): ?int
+    public function reconsider(int $customer, int $id, int $expected = 1): ?int
     {
-        return DB::transaction(function () use ($customer, $id) {
+        return DB::transaction(function () use ($customer, $id, $expected) {
             User::whereKey($customer)->lockForUpdate()->firstOrFail();
             $original = Estimate::where('user_id', $customer)->findOrFail($id);
             $project = $original->project_id ? Project::where('user_id', $customer)->lockForUpdate()->findOrFail($original->project_id) : null;
             $estimate = $this->latestRevisable($project, $id, $customer);
+            $estimate->assertVersion($expected);
             if ($estimate->status !== 'declined') {
                 throw ValidationException::withMessages(['decision'=>'Only declined estimates can be reopened.']);
             }
@@ -247,6 +271,7 @@ final class ProjectWorkflow
             $estimate->status = 'pending';
             $estimate->decided_at = null;
             $estimate->save();
+            $estimate->recordDecision();
             $this->advanceInquiry($estimate, 'estimate_sent');
             event(new WorkChanged('estimate_reopened', $customer, $id));
 
@@ -254,10 +279,11 @@ final class ProjectWorkflow
         });
     }
 
-    public function decide(int $customer, int $id, string $decision, ?string $reason = null): void
+    public function decide(int $customer, int $id, string $decision, ?string $reason = null, int $expected = 1): void
     {
-        DB::transaction(function () use ($customer, $id, $decision, $reason) {
+        DB::transaction(function () use ($customer, $id, $decision, $reason, $expected) {
             $estimate = Estimate::where('user_id', $customer)->lockForUpdate()->findOrFail($id);
+            $estimate->assertVersion($expected);
             if (($estimate->status === $decision && ($decision !== 'needs_revision' || $estimate->change_request === $reason)) || ($decision === 'accepted' && $estimate->status === 'converted')) {
                 return;
             }
@@ -274,6 +300,7 @@ final class ProjectWorkflow
             $estimate->status = $decision;
             $estimate->decided_at = now();
             $estimate->save();
+            $estimate->recordDecision();
             if (in_array($decision, ['declined','needs_revision'], true)) {
                 $this->advanceInquiry($estimate, 'estimating');
             }
@@ -309,6 +336,12 @@ final class ProjectWorkflow
             $offer->status = 'converted';
             $offer->project_id = $project->id;
             $offer->save();
+            $accepted = $offer->activeVersion();
+            DB::table('project_estimate_baselines')->insert([
+                'project_id'=>$project->id, 'estimate_id'=>$offer->id, 'estimate_version_id'=>$accepted->id,
+                'snapshot'=>json_encode($accepted->snapshot, JSON_THROW_ON_ERROR), 'created_at'=>now(),
+            ]);
+            $offer->forceFill($accepted->snapshot);
             EstimateTasks::copyMissing($offer);
             if ($inquiry) {
                 DB::table('inquiries')->where('id', $inquiry->id)->update(['project_id'=>$project->id,'updated_at'=>now()]);

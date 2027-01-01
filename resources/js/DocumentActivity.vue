@@ -13,14 +13,18 @@ const events=computed(()=>{
   }
   const e=props.estimate
   if(e){
-    add(e.revision_of?'Revised estimate sent':'Estimate sent',e.created_at)
-    for(const entry of e.declines ?? []){
-      add('Estimate declined',entry.at,entry.reason)
-      add('Reopened for review',entry.reopened_at)
+    for(const v of e.versions?.length ? e.versions : [e]){
+      const suffix=' · v'+(v.version ?? 1)
+      add((v.version>1?'Revised estimate sent':'Estimate sent')+suffix,v.sent_at ?? e.created_at,
+        v.restored_from?'Based on v'+v.restored_from:null)
+      for(const entry of v.declines ?? []){
+        add('Estimate declined'+suffix,entry.at,entry.reason)
+        add('Reopened for review'+suffix,entry.reopened_at)
+      }
+      if(v.status==='declined' && !v.declines?.length) add('Estimate declined'+suffix,v.decided_at)
+      if(v.change_request) add('Changes requested'+suffix,v.decided_at,v.change_request)
+      if(['accepted','converted'].includes(v.status)) add('Estimate accepted'+suffix,v.decided_at)
     }
-    if(e.status==='declined' && !e.declines?.length) add('Estimate declined',e.decided_at)
-    if(e.change_request) add('Changes requested',e.decided_at,e.change_request)
-    if(['accepted','converted'].includes(e.status)) add('Estimate accepted',e.decided_at)
   }else{
     const i=props.invoice
     if(i.recorded_at) add('No-charge invoice recorded',i.recorded_at)

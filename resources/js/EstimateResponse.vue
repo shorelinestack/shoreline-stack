@@ -1,9 +1,9 @@
 <script setup>
 import {ref} from 'vue'
 import {useForm} from '@inertiajs/vue3'
-const props=defineProps(['id','busy'])
+const props=defineProps(['id','busy','version'])
 const editing=ref(false)
-const form=useForm({decision:'needs_revision',reason:''})
+const form=useForm({estimate_version:props.version,decision:'needs_revision',reason:''})
 function send(){
   form.post('/work/estimates/'+props.id+'/decision',{preserveState:'errors'})
 }

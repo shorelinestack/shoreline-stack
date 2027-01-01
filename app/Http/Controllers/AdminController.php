@@ -97,7 +97,7 @@ class AdminController extends Controller
                 ->selectRaw("u.name, e.user_id, e.title, e.id, 'draft' as status, e.updated_at as date, NULL as amount_cents")
                 ->orderByDesc('e.updated_at');
         } elseif ($section === 'estimates') {
-            $query->addSelect('e.project_id', 'e.id', 'e.status', 'e.amount_cents', 'e.due_date as date')->orderByDesc('e.id');
+            $query->addSelect('e.current_version','e.project_id', 'e.id', 'e.status', 'e.amount_cents', 'e.due_date as date')->orderByDesc('e.id');
             if ($request->boolean('awaiting')) $query->where('e.status','accepted');
             elseif ($request->boolean('changes')) $query->where('e.status','needs_revision');
             elseif ($request->boolean('open')) $query->where('e.status', 'pending');

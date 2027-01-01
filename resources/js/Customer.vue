@@ -35,7 +35,7 @@ function rowFor(r) {
   const href=destination(r)
   if(r.event) return {key:r.event+r.id,href,cells:[r.title,r.event,date(r.occurred_at)]}
   if(props.tab==='inquiries') return {href,note:'INQ-'+String(r.id).padStart(5,'0')+' · '+r.type,cells:[r.message.slice(0,85),r.status,date(r.created_at)]}
-  if(props.tab==='estimates') return {href:'/work/estimates/'+r.id,note:'#'+r.id,cells:[r.title,r.status,date(r.due_date),money(r.amount_cents)]}
+  if(props.tab==='estimates') return {href:'/work/estimates/'+r.id,note:'#'+r.id+' · v'+r.current_version,cells:[r.title,r.status,date(r.due_date),money(r.amount_cents)]}
   const suffix=props.tab==='billing'?'&tab=invoices&detail=SS-INV-'+String(r.id).padStart(6,'0'):''
   return {href:href+suffix,note:r.label||'#'+r.id,cells:[r.title,r.status?.replaceAll('_',' ')||(r.paid_at?'Paid':'Unpaid'),date(r.created_at||r.due_date),money(r.amount_cents)]}
 }

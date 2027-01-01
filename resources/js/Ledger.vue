@@ -16,7 +16,7 @@ const dateLabel={payments:'Paid', invoices:'Issued',projects:'Target',estimates:
 const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters?.drafts?1:undefined,changes:open.value==='changes'?1:undefined,awaiting:open.value==='accepted'?1:undefined,open:open.value===true?'1':undefined})
 function recordRow(r) {
   let href='/work?customer='+r.user_id+'&project='+r.project_id
-  let note='#'+r.id
+  let note='#'+r.id+(r.current_version?' · v'+r.current_version:'')
   if(props.section==='estimates') href=r.status==='draft'?'/work/estimates/create?draft='+r.id:'/work/estimates/'+r.id
   else if(props.section!=='projects'){
     const ref='SS-'+(r.status==='no_charge'?'NC':'INV')+'-'+String(r.id).padStart(6,'0')

@@ -30,7 +30,7 @@ function estimateTitle() {
 }
 const defaultTitle = estimateTitle()
 const estimate = useForm({
-  revision_of: source?.id,
+  revision_of: source?.id, base_version: source?.current_version, restored_from: source?.restored_from,
   project_id: projectId,
   user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? defaultTitle, scope: source?.scope ?? props.inquiry?.message ?? '',
   terms: source?.terms ?? '', due_date: source?.due_date ?? '', amount: source ? (source.amount_cents/100).toFixed(2) : '',
@@ -63,7 +63,8 @@ function toggleCustomer() {
     <Link :href="back">← {{ inquiry ? 'Back to inquiry' : mode==='estimate' ? 'All estimates' : 'All projects' }}</Link>
     <h1>{{ title }}</h1>
     <section v-if="source" class="context">
-      <strong>Sending a revision keeps the original in estimate history.</strong>
+      <strong>Preparing v{{source.current_version+1}} · Sending a revision keeps the original in estimate history.</strong>
+      <p v-if="estimate.restored_from">Restored from v{{estimate.restored_from}}. Review the details before sending.</p>
       <p v-if="source.change_request" class="whitespace-pre-wrap break-words">Requested changes · {{ source.change_request }}</p>
       <p v-if="source.declines?.at(-1)?.reason" class="whitespace-pre-wrap">Customer feedback · {{ source.declines.at(-1).reason }}</p>
     </section>

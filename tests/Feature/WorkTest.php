@@ -125,10 +125,20 @@ final class WorkTest extends TestCase
             $this->post($path, compact('decision'))->assertSessionHasErrors('decision');
         }
         $this->actingAs($this->admin)->post('/work/estimates', ['revision_of'=>$old->id,'amount'=>'300.00']+$this->offer())->assertSessionHasNoErrors();
-        $this->assertSame('revised', $old->refresh()->status);
-        $this->assertSame(40001, $old->amount_cents);
-        $this->assertSame($request['reason'], $old->change_request);
-        $this->assertSame('pending', Estimate::where('revision_of',$old->id)->sole()->status);
+        $this->assertSame('pending', $old->refresh()->status);
+        $this->assertSame(2, $old->current_version);
+        $this->assertSame(40001, $old->versions->first()->amount_cents);
+        $this->assertSame($request['reason'], $old->versions->first()->change_request);
+        $this->assertDatabaseCount('estimates', 1);
+        $this->actingAs($this->owner)->post($path,['decision'=>'accepted','estimate_version'=>1])->assertSessionHasErrors('decision');
+        $this->post($path,['estimate_version'=>2]+$request)->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->get('/work/estimates/create?customer='.$this->owner->id.'&revision='.$old->id.'&restore=1')
+            ->assertInertia(fn ($page)=>$page->where('revision.amount_cents',40001)->where('revision.restored_from',1));
+        $this->post('/work/estimates',['revision_of'=>$old->id,'base_version'=>2,'restored_from'=>1]+$this->offer())->assertSessionHasNoErrors();
+        $this->assertSame(3, $old->refresh()->current_version);
+        $this->actingAs($this->owner)->post($path,['decision'=>'accepted','estimate_version'=>3])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post("/work/estimates/$old->id/convert",['project_id'=>$old->project_id])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('project_estimate_baselines',['estimate_id'=>$old->id,'estimate_version_id'=>$old->versions->last()->id]);
     }
 
     public function test_reconsideration_preserves_feedback_and_revisions_supersede_declines(): void
@@ -153,15 +163,16 @@ final class WorkTest extends TestCase
         $this->assertCount(2, $old->refresh()->declines);
         $revision = ['revision_of'=>$old->id, 'project_id'=>$old->project_id, 'amount'=>'300.00'] + $this->offer();
         $this->actingAs($this->admin)->post('/work/estimates', $revision)->assertSessionHasNoErrors();
-        $new = Estimate::where('revision_of', $old->id)->sole();
+        $new = Estimate::sole();
         $this->assertSame(30000, $new->amount_cents);
-        $this->assertSame(40001, $old->refresh()->amount_cents);
+        $this->assertSame(40001, $old->versions()->first()->amount_cents);
         $this->actingAs($this->owner)->post($path, $reopen)->assertSessionHasErrors('decision');
-        $this->post("/work/estimates/$new->id/decision", ['decision'=>'accepted'])->assertRedirect();
+        $this->post("/work/estimates/$new->id/decision", ['decision'=>'accepted','estimate_version'=>2])->assertRedirect();
         $this->post("/work/estimates/$new->id/decision", $reopen)->assertSessionHasErrors('decision');
         $this->actingAs($this->admin)->post('/work/estimates', ['request_id'=>(string) Str::uuid()] + $revision)
             ->assertSessionHasErrors('decision');
-        $this->assertDatabaseCount('estimates', 2);
+        $this->assertDatabaseCount('estimates', 1);
+        $this->assertDatabaseCount('estimate_versions', 2);
     }
 
     private function offer(): array

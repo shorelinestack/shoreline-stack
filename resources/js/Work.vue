@@ -9,6 +9,7 @@ import StripePreview from './StripePreview.vue'
 import SensitiveData from './SensitiveData.vue'
 import ProjectCollaboration from './ProjectCollaboration.vue'
 import ServiceLines from './ServiceLines.vue'
+import EstimateVersions from './EstimateVersions.vue'
 import DocumentActivity from './DocumentActivity.vue'
 import EstimateSummary from './EstimateSummary.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
@@ -47,7 +48,7 @@ const recordRows = computed(()=>{
   const rows = []
   if (!focused.value && section.value==='estimates') {
     for(const e of props.estimates.filter(e=>!e.project_id))
-      rows.push({href:'/work/estimates/'+e.id,note:'Estimate #'+e.id,cells:[e.title,'—',statusText(e.status),date(e.due_date),money(e.amount_cents)],sort:e.created_at})
+      rows.push({href:'/work/estimates/'+e.id,note:'Estimate #'+e.id+' · v'+e.current_version,cells:[e.title,'—',statusText(e.status),date(e.due_date),money(e.amount_cents)],sort:e.created_at})
   }
   for (const p of props.projects) {
     const base = '/work?view='+section.value+'&project='+p.id+(props.isAdmin?'&customer='+props.customer.id:'')+(focused.value?'&within=1':'')+'&detail='
@@ -60,7 +61,7 @@ const recordRows = computed(()=>{
       rows.push({href:'/work?project='+p.id+(props.isAdmin?'&customer='+props.customer.id:''),cells:[p.title,statusText(p.status),p.start_date?date(p.start_date):'—',money(total(p.payments.filter(i=>!i.paid_at)))]})
     } else if(section.value==='estimates') {
       for(const e of props.estimates.filter(e=>e.project_id===p.id))
-        rows.push({href:base+'estimate-'+e.id,note:'Estimate #'+e.id,cells:[e.title,p.title,statusText(e.status),date(e.due_date),money(e.amount_cents)],sort:e.created_at})
+        rows.push({href:base+'estimate-'+e.id,note:'Estimate #'+e.id+' · v'+e.current_version,cells:[e.title,p.title,statusText(e.status),date(e.due_date),money(e.amount_cents)],sort:e.created_at})
     } else {
       for(const i of [...p.payments,...(props.warrantyInvoices??[]).filter(i=>i.project_id===p.id)]) {
         const ref=reference(i.recorded_at?'NC':'INV',i.id)
@@ -319,7 +320,7 @@ const settlement = useForm({})
 function decide(id, value) {
   if (value !== 'declined') decision.reason = ''
   decision.decision = value
-  decision.post('/work/estimates/' + id + '/decision?detail=1', { onSuccess: () => { tab.value='estimates'; toggleDecline(null); chooseProject(props.estimates.find(e => e.id === id)?.project_id) } })
+  decision.transform(data=>({...data,estimate_version:props.estimates.find(e=>e.id===id).current_version})).post('/work/estimates/' + id + '/decision?detail=1', { onSuccess: () => { tab.value='estimates'; toggleDecline(null); chooseProject(props.estimates.find(e => e.id === id)?.project_id) } })
 }
 function changeTax() {
   const form = draft.value.invoice
@@ -412,14 +413,13 @@ function submit(form, path) {
           <h2 v-if="!detail"><FileText />{{ isAdmin ? 'Awaiting a decision' : 'Estimates for review' }}</h2>
           <p v-if="!detail && !openEstimates.length" class="placeholder">No estimates awaiting review.</p>
           <article v-for="offer in openEstimates.filter(e=>matches('estimate-'+e.id))" :key="offer.id">
-            <small>Estimate #{{ offer.id }} · {{ projectName(offer.project_id) }}</small>
+            <small>Estimate #{{ offer.id }} · v{{offer.current_version}} · {{ projectName(offer.project_id) }}</small>
             <div class="row"><h3>{{ offer.title }}</h3><em>{{ money(offer.amount_cents) }} before applicable tax</em></div>
             <p class="copy">{{ offer.scope }}</p>
             <ServiceBreakdown :lines="offer.lines" />
             <EstimateSummary :offer="offer"/>
             <small>Estimated completion · {{ date(offer.due_date) }}</small>
-            <small v-if="offer.revision_of">Revision of estimate #{{ offer.revision_of }}</small>
-            <DocumentActivity :estimate="offer"/>
+            <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevisit(offer)"/></div>
             <form v-if="!isAdmin && declining===offer.id" @submit.prevent="decide(offer.id, 'declined')">
               <label>Reason for declining (optional)
                 <textarea v-model="decision.reason" maxlength="1000" rows="3" placeholder="What would you like us to change?"></textarea>
@@ -429,7 +429,7 @@ function submit(form, path) {
                 <button type="button" class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(null)">Cancel</button>
               </div>
             </form>
-            <EstimateResponse v-else-if="!isAdmin" :id="offer.id" :busy="decision.processing">
+            <EstimateResponse v-else-if="!isAdmin" :id="offer.id" :version="offer.current_version" :busy="decision.processing">
             <template #accept><button class="btn small" :disabled="decision.processing" @click="decide(offer.id, 'accepted')">Accept estimate</button></template>
             <template #decline><button class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(offer.id)">Decline estimate</button></template>
           </EstimateResponse>
@@ -437,14 +437,13 @@ function submit(form, path) {
           <details v-if="shownHistory.length" :open="!!detail || isAdmin || history.some(canRevisit)">
             <summary>Estimate history for {{ project.title }} ({{ shownHistory.length }})</summary>
             <div v-for="offer in shownHistory" :key="offer.id" class="entry">
-              <div class="row"><strong>#{{ offer.id }} · {{ offer.title }}</strong><span class="badge">{{ statusText(offer.status) }}</span></div>
+              <div class="row"><strong>#{{ offer.id }} · v{{offer.current_version}} · {{ offer.title }}</strong><span class="badge">{{ statusText(offer.status) }}</span></div>
               <Link v-if="isAdmin && offer.status==='accepted'" class="btn small" :href="'/work/estimates/'+offer.id">Convert estimate</Link>
               <small>{{ money(offer.amount_cents) }} · {{ date(offer.due_date) }}</small>
               <p class="copy">{{ offer.scope }}</p>
               <ServiceBreakdown :lines="offer.lines" />
               <EstimateSummary :offer="offer"/>
-              <small v-if="offer.revision_of">Revision of estimate #{{ offer.revision_of }}</small>
-              <DocumentActivity :estimate="offer"/>
+              <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevisit(offer)"/></div>
               <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>
               <div v-if="canRevisit(offer)" class="actions">
                 <Link v-if="isAdmin" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>

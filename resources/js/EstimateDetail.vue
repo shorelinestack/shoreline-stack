@@ -2,13 +2,14 @@
 import EstimateResponse from './EstimateResponse.vue'
 import {computed,ref} from 'vue'
 import {Head,Link,useForm} from '@inertiajs/vue3'
+import EstimateVersions from './EstimateVersions.vue'
 import DocumentActivity from './DocumentActivity.vue'
 import EstimateSummary from './EstimateSummary.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
 const props=defineProps(['offer','customer','isAdmin','notice','projects','canRevise'])
 const path='/work/estimates/'+props.offer.id
 const reference=(prefix,id)=>prefix+'-'+String(id).padStart(5,'0')
-const decision=useForm({decision:'',reason:''})
+const decision=useForm({estimate_version:props.offer.current_version,decision:'',reason:''})
 const declining=ref(false)
 function decide(value){
   decision.decision=value
@@ -36,7 +37,7 @@ function convert(){
     <Link :href="isAdmin?'/admin/estimates':'/work?view=estimates'">← All estimates</Link>
     <p v-if="notice" role="status">{{notice}}</p>
     <section>
-      <div class="actions"><strong>{{reference('EST',offer.id)}} · {{customer.name}}</strong>
+      <div class="actions"><strong>{{reference('EST',offer.id)}} · v{{offer.current_version}} · {{customer.name}}</strong>
         <span class="badge">{{offer.status==='accepted' && isAdmin?'Accepted — Awaiting Conversion':offer.status==='needs_revision'?'Changes requested':offer.status}}</span>
       </div>
       <h1>{{offer.title}}</h1>
@@ -44,8 +45,7 @@ function convert(){
       <h2>Scope of work</h2><p>{{offer.scope}}</p>
       <ServiceBreakdown :lines="offer.lines"/>
       <EstimateSummary :offer="offer"/>
-      <p v-if="offer.revision_of">Revision of estimate #{{offer.revision_of}}</p>
-      <DocumentActivity :estimate="offer"/>
+      <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevise"/></div>
       <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>
       <div v-for="error in decision.errors" role="alert">{{error}}</div>
       <template v-if="!isAdmin && offer.status==='pending'">
@@ -56,7 +56,7 @@ function convert(){
             <button type="button" class="btn small secondary" @click="declining=false">Cancel</button>
           </div>
         </form>
-        <EstimateResponse v-else :id="offer.id" :busy="decision.processing">
+        <EstimateResponse v-else :id="offer.id" :version="offer.current_version" :busy="decision.processing">
             <template #accept><button class="btn" :disabled="decision.processing" @click="decide('accepted')">Accept estimate</button></template>
             <template #decline><button class="btn secondary" :disabled="decision.processing" @click="declining=true">Decline estimate</button></template>
           </EstimateResponse>
