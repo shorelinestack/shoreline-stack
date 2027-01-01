@@ -44,6 +44,9 @@ class CustomerController extends Controller
         };
 
         return Inertia::render('Customer', [
+            'discountCatalog'=>DB::table('discounts')->where('active',true)->orderBy('description')->get(),
+            'defaultDiscounts'=>DB::table('customer_discounts')->join('discounts','discount_id','=','discounts.id')
+                ->where('user_id',$id)->where('active',true)->pluck('discount_id'),
             'customer' => $user->makeVisible('admin_notes'),
             'tab' => $tab,
             'notice' => session('admin_notice'),

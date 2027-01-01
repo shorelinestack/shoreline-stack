@@ -1,4 +1,5 @@
 <script setup>
+import {copyDiscounts} from './discounts'
 import EstimateResponse from './EstimateResponse.vue'
 import RecordTable from './RecordTable.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
@@ -174,7 +175,7 @@ function openDraft(item = null) {
   invoice.credit_amount = item.credit_cents ? (item.credit_cents/100).toFixed(2) : ''
   invoice.lines = item.lines.map(line => ({
     ...(line.estimate_id ? {estimate_id:line.estimate_id} : {}),
-    service_id: Number(line.service_id), quantity: Number(line.quantity),
+    ...copyDiscounts(line),service_id: Number(line.service_id), quantity: Number(line.quantity),
     rate: (line.rate_cents / 100).toFixed(2), description: line.description ?? '', warranty: Boolean(line.warranty)
   }))
   invoice.amount = (item.amount_cents / 100).toFixed(2)
@@ -237,7 +238,7 @@ const generatedLines = computed(()=>picks.value.flatMap((e,index)=>{
   if (balance===e.amount_cents && tasks.length===(e.lines?.length || 1) &&
       total(tasks)===balance && tasks.every(task=>task.billing)) {
     return tasks.map(task=>({
-      estimate_id:e.id, service_id:task.billing.service_id, quantity:Number(task.billing.quantity),
+      ...copyDiscounts(task.billing,true),estimate_id:e.id, service_id:task.billing.service_id, quantity:Number(task.billing.quantity),
       rate:(task.billing.rate_cents/100).toFixed(2),
       description:Array.from(task.description ?? '').slice(0,250).join(''), warranty:false
     }))
@@ -247,7 +248,7 @@ const generatedLines = computed(()=>picks.value.flatMap((e,index)=>{
     estimate_id:e.id, service_id:0, quantity:1, rate:(balance/100).toFixed(2),
     description:(balance===e.amount_cents ? e.scope : 'Remaining balance · '+e.title).slice(0,250), warranty:false
   }]
-  return e.lines.map(line=>({estimate_id:e.id,service_id:line.service_id,quantity:Number(line.quantity),
+  return e.lines.map(line=>({...copyDiscounts(line,true),estimate_id:e.id,service_id:line.service_id,quantity:Number(line.quantity),
     rate:(line.rate_cents/100).toFixed(2),description:line.description ?? '',warranty:false}))
 }))
 function generateInvoice() {

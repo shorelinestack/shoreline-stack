@@ -46,6 +46,11 @@ Project #{{ $project->id }} · {{ $project->title }} @if($invoice->estimate_id) 
 </tbody></table>
 <dl>
 <div><dt>Service value</dt><dd>{{ $money($gross) }}</dd></div>
+@foreach($invoice->lines ?? [] as $line)
+@foreach($line['discounts'] ?? [] as $discount)
+<div><dt>{{ $discount['description'] }} @if($discount['scope']==='item') · {{ $line['name'] }} @endif</dt><dd>−{{ $money($discount['amount_cents']) }}</dd></div>
+@endforeach
+@endforeach
 @if($invoice->warranty_cents)<div><dt>90-day warranty credit</dt><dd>−{{ $money($invoice->warranty_cents) }}</dd></div>@endif
 @if($invoice->credit_cents)<div><dt>{{ $invoice->credit_label }}</dt><dd>−{{ $money($invoice->credit_cents) }}</dd></div>@endif
 @if(isset($invoice->tax_cents))<div><dt>Sales tax{{ $invoice->tax_jurisdiction ? ' · '.$invoice->tax_jurisdiction : '' }}</dt><dd>{{ $money($tax) }}</dd></div>@endif

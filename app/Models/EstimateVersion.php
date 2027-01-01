@@ -13,6 +13,13 @@ class EstimateVersion extends Model
     protected $appends = ['snapshot'];
     protected $visible = ['version','status','declines','decided_at','change_request','sent_at','restored_from','snapshot'];
 
+    protected $with = ['discounts'];
+
+    public function discounts(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(EstimateVersionDiscount::class)->orderBy('id');
+    }
+
     public function items(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(EstimateVersionItem::class)->orderBy('position');
@@ -20,6 +27,14 @@ class EstimateVersion extends Model
 
     public function getSnapshotAttribute(): array
     {
-        return $this->only(['title','scope','terms','due_date','amount_cents']) + ['lines'=>$this->items->toArray()];
+        $lines = $this->items->toArray();
+        $positions = $this->items->pluck('position','id');
+        foreach ($this->discounts as $discount) {
+            $item = $discount->estimate_version_item_id;
+            $lines[$item ? $positions[$item] : 0]['discounts'][] = [
+                'scope'=>$item ? 'item' : 'document',
+            ] + $discount->toArray();
+        }
+        return $this->only(['title','scope','terms','due_date','amount_cents']) + ['lines'=>$lines];
     }
 }

@@ -71,6 +71,8 @@ class WorkController extends Controller
             return Inertia::render('WorkCreate', [
                 'revision' => $revision, 'savedDraft'=>$draft,
                 'mode' => $link ? 'link' : ($request->routeIs('projects.create') ? 'project' : 'estimate'),
+                'discountCatalog'=>DB::table('discounts')->where('active',true)->orderBy('description')->get(),
+                'defaultDiscounts'=>$customer ? DB::table('customer_discounts')->where('user_id',$customer->id)->pluck('discount_id') : [],
                 'customer' => $customer,
                 'customers' => $inquiry || ($customer && $request->routeIs('estimates.create')) ? [] : $customers->where('is_active', true)->values(),
                 'inquiry' => $inquiry,
@@ -106,6 +108,7 @@ class WorkController extends Controller
                 $line = json_decode($task->source_line, true, 512, JSON_THROW_ON_ERROR);
                 unset($task->source_line);
                 $task->billing = [
+                    'discounts'=>$line['discounts'] ?? [],
                     'service_id' => $line['service_id'] ?? 0,
                     'quantity' => $line['quantity'] ?? 1,
                     'rate_cents' => $line['rate_cents'] ?? $task->amount_cents,
@@ -125,6 +128,7 @@ class WorkController extends Controller
                 ->whereIn('project_id',$ids)->latest('id')->get(['id','project_id','type','message','status'])
                 ->groupBy('project_id') : [],
             'stripeSandbox' => $admin && app(\App\Services\StripeSandbox::class)->enabled(),
+            'discountCatalog'=>$admin ? DB::table('discounts')->where('active',true)->orderBy('description')->get() : [],
             'catalog' => $admin ? DB::table('service_catalog')->where('active', true)->orderBy('name')
                 ->get(['id', 'code', 'name', 'unit', 'rate_cents', 'tax_note']) : [],
             'customers' => $customers,

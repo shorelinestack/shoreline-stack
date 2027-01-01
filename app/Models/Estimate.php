@@ -42,7 +42,14 @@ class Estimate extends Model
             ...$this->only(['title','scope','terms','due_date','amount_cents']),
         ]);
         foreach ($this->lines ?? [] as $position=>$line) {
-            $version->items()->create(['position'=>$position] + $line);
+            $discounts = $line['discounts'] ?? [];
+            unset($line['discounts']);
+            $item = $version->items()->create(['position'=>$position] + $line);
+            foreach ($discounts as $discount) {
+                $discount['estimate_version_item_id'] = $discount['scope']==='item' ? $item->id : null;
+                unset($discount['scope']);
+                $version->discounts()->create($discount);
+            }
         }
         return $version;
     }
