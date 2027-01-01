@@ -84,7 +84,7 @@ footer{border-top:1px solid var(--line);padding:32px 0;font-size:14px}
 footer strong{margin-right:auto}
 main{min-height:74vh}
 form{display:grid;gap:16px}
-input:not([hidden]),textarea,select:not(#appearance){border-radius:8px;padding:10px;border:1px solid var(--edge);background:var(--paper);display:block;width:100%;margin-top:6px;font-weight:500}
+input:not([hidden]),textarea,select:not(#appearance, .dev-bar select){border-radius:8px;padding:10px;border:1px solid var(--edge);background:var(--paper);display:block;width:100%;margin-top:6px;font-weight:500}
 [role=alert]{color:var(--alert)}
 @media(max-width:1100px){
 nav{display:none}nav.open{display:grid;position:absolute;background:var(--paper);inset:100% 0 auto;padding:24px 6%;box-shadow:0 10px 14px #0001}.toggle{display:block}
