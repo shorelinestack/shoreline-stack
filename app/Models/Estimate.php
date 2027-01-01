@@ -9,18 +9,62 @@ class Estimate extends Model
 {
     protected $casts = ['lines' => 'array', 'declines' => 'array'];
 
-    protected $fillable = ['revision_of', 'project_id', 'lines', 'request_id', 'user_id', 'inquiry_id', 'title', 'scope', 'terms', 'due_date', 'amount_cents'];
+    protected $fillable = ['project_id', 'lines', 'request_id', 'user_id', 'inquiry_id', 'title', 'scope', 'terms', 'due_date', 'amount_cents'];
 
     protected $hidden = ['request_id'];
 
+    public function versions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(EstimateVersion::class)->orderBy('version');
+    }
+
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $id = EstimateVersion::where('legacy_id', $value)->value('estimate_id') ?? $value;
+        return parent::resolveRouteBinding($id, $field);
+    }
+
+    public function assertVersion(int $expected): void
+    {
+        if ((int)$this->current_version !== $expected) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['decision'=>'This estimate changed. Reload to review the latest version.']);
+        }
+    }
+
+    public function captureVersion(?int $restored = null): EstimateVersion
+    {
+        $version = $this->versions()->create([
+            'version'=>$this->current_version, 'request_id'=>$this->request_id,
+            'sent_at'=>$this->current_version == 1 ? $this->created_at : now(),
+            'restored_from'=>$restored, 'status'=>$this->status,
+            'change_request'=>$this->change_request, 'declines'=>$this->declines,
+            'decided_at'=>$this->decided_at,
+            ...$this->only(['title','scope','terms','due_date','amount_cents']),
+        ]);
+        foreach ($this->lines ?? [] as $position=>$line) {
+            $version->items()->create(['position'=>$position] + $line);
+        }
+        return $version;
+    }
+
+    public function activeVersion(): EstimateVersion
+    {
+        return $this->versions()->where('version',$this->current_version)->first() ?? $this->captureVersion();
+    }
+
+    public function recordDecision(): void
+    {
+        $this->activeVersion()->update($this->only(['status','declines','decided_at','change_request']));
+    }
+
     public function canRevise(): bool
     {
-        if ($this->status !== 'declined') return false;
+        if (!in_array($this->status, ['declined', 'needs_revision'], true)) return false;
         $later = self::where('user_id', $this->user_id)->where('id','>', $this->id);
         if ($this->project_id) {
             return !in_array($this->project->status,['completed','cancelled'],true) && !$later->where('project_id', $this->project_id)->exists();
         }
-        return !$later->where($this->inquiry_id ? ['inquiry_id'=>$this->inquiry_id] : ['revision_of'=>$this->id])->exists();
+        return !$this->inquiry_id || !$later->where('inquiry_id',$this->inquiry_id)->exists();
     }
 
     public function project(): BelongsTo

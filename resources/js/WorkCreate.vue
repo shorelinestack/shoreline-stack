@@ -30,7 +30,7 @@ function estimateTitle() {
 }
 const defaultTitle = estimateTitle()
 const estimate = useForm({
-  revision_of: source?.id,
+  revision_of: source?.id, base_version: source?.current_version, restored_from: source?.restored_from,
   project_id: projectId,
   user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? defaultTitle, scope: source?.scope ?? props.inquiry?.message ?? '',
   terms: source?.terms ?? '', due_date: source?.due_date ?? '', amount: source ? (source.amount_cents/100).toFixed(2) : '',
@@ -63,7 +63,9 @@ function toggleCustomer() {
     <Link :href="back">← {{ inquiry ? 'Back to inquiry' : mode==='estimate' ? 'All estimates' : 'All projects' }}</Link>
     <h1>{{ title }}</h1>
     <section v-if="source" class="context">
-      <strong>Sending a revision keeps the original in estimate history.</strong>
+      <strong>Preparing v{{source.current_version+1}} · Sending a revision keeps the original in estimate history.</strong>
+      <p v-if="estimate.restored_from">Restored from v{{estimate.restored_from}}. Review the details before sending.</p>
+      <p v-if="source.change_request" class="whitespace-pre-wrap break-words">Requested changes · {{ source.change_request }}</p>
       <p v-if="source.declines?.at(-1)?.reason" class="whitespace-pre-wrap">Customer feedback · {{ source.declines.at(-1).reason }}</p>
     </section>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -165,14 +167,18 @@ function toggleCustomer() {
           </div>
           <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
-          <button type="button" class="btn secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
-          <button class="btn" :disabled="estimate.processing" >{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          <div class="estimate-actions">
+            <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
+            <button class="btn small" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          </div>
       </form>
     </template>
     <p v-else-if="customer">This account is inactive.</p>
   </main>
 </template>
 <style scoped>
+.estimate-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+@media(max-width:430px){.estimate-actions .btn{padding:8px;font-size:13px}}
 h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
 .summary{display:grid;gap:6px}
 .summary h2{font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:var(--sea)}

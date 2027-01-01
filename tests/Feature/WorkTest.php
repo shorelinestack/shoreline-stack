@@ -103,6 +103,66 @@ final class WorkTest extends TestCase
         $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_wrong','status'=>'review']);
     }
 
+    public function test_standalone_estimate_keeps_its_url_and_history_for_both_roles(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $data = $this->offer();
+        unset($data['project_id']);
+        $this->actingAs($this->admin)->post('/work/estimates',$data)->assertSessionHasNoErrors();
+        $offer = Estimate::sole();
+        $url = '/work/estimates/'.$offer->id;
+        $this->actingAs($this->owner)->post($url.'/decision',['decision'=>'needs_revision','reason'=>'Change terms'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post('/work/estimates',[
+            'revision_of'=>$offer->id,'request_id'=>(string) Str::uuid(),'terms'=>'New terms',
+        ]+$data)->assertSessionHasNoErrors();
+        $this->get('/admin/estimates')->assertInertia(fn ($p)=>$p->has('records.data',1)->where('records.data.0.current_version',2));
+        foreach ([$this->admin,$this->owner] as $user) {
+            $this->actingAs($user)->get($url)->assertInertia(fn ($p)=>$p->where('offer.id',$offer->id)
+                ->has('offer.versions',2)->where('offer.versions.0.change_request','Change terms')
+                ->where('offer.versions.0.snapshot.terms',$data['terms'])->where('offer.versions.1.snapshot.terms','New terms'));
+        }
+        $this->get('/work?view=estimates')->assertInertia(fn ($p)=>$p->has('estimates',1)->where('estimates.0.id',$offer->id));
+        $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
+    }
+
+    public function test_customer_can_request_a_revision_without_declining_or_changing_the_quote(): void
+    {
+        $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
+        Event::fake([WorkChanged::class]);
+        $old = Estimate::sole();
+        $path = "/work/estimates/$old->id/decision";
+        $request = ['decision'=>'needs_revision','reason'=>'Please remove the import.'];
+        $this->post($path, $request)->assertForbidden();
+        $this->actingAs(User::factory()->create())->post($path, $request)->assertNotFound();
+        $this->actingAs($this->owner);
+        foreach (['  ', str_repeat('a',1001)] as $invalid) {
+            $this->post($path, ['reason'=>$invalid]+$request)->assertSessionHasErrors('reason');
+        }
+        $this->post($path, $request)->assertSessionHasNoErrors();
+        $this->post($path, $request)->assertSessionHasNoErrors();
+        Event::assertDispatchedTimes(WorkChanged::class, 1);
+        $this->assertTrue($old->refresh()->canRevise());
+        $this->assertEmpty($old->declines);
+        foreach (['accepted','reconsider','declined'] as $decision) {
+            $this->post($path, compact('decision'))->assertSessionHasErrors('decision');
+        }
+        $this->actingAs($this->admin)->post('/work/estimates', ['revision_of'=>$old->id,'amount'=>'300.00']+$this->offer())->assertSessionHasNoErrors();
+        $this->assertSame('pending', $old->refresh()->status);
+        $this->assertSame(2, $old->current_version);
+        $this->assertSame(40001, $old->versions->first()->amount_cents);
+        $this->assertSame($request['reason'], $old->versions->first()->change_request);
+        $this->assertDatabaseCount('estimates', 1);
+        $this->actingAs($this->owner)->post($path,['decision'=>'accepted','estimate_version'=>1])->assertSessionHasErrors('decision');
+        $this->post($path,['estimate_version'=>2]+$request)->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->get('/work/estimates/create?customer='.$this->owner->id.'&revision='.$old->id.'&restore=1')
+            ->assertInertia(fn ($page)=>$page->where('revision.amount_cents',40001)->where('revision.restored_from',1));
+        $this->post('/work/estimates',['revision_of'=>$old->id,'base_version'=>2,'restored_from'=>1]+$this->offer())->assertSessionHasNoErrors();
+        $this->assertSame(3, $old->refresh()->current_version);
+        $this->actingAs($this->owner)->post($path,['decision'=>'accepted','estimate_version'=>3])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post("/work/estimates/$old->id/convert",['project_id'=>$old->project_id])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('project_estimate_baselines',['estimate_id'=>$old->id,'estimate_version_id'=>$old->versions->last()->id]);
+    }
+
     public function test_reconsideration_preserves_feedback_and_revisions_supersede_declines(): void
     {
         Event::fake([WorkChanged::class]);
@@ -125,15 +185,16 @@ final class WorkTest extends TestCase
         $this->assertCount(2, $old->refresh()->declines);
         $revision = ['revision_of'=>$old->id, 'project_id'=>$old->project_id, 'amount'=>'300.00'] + $this->offer();
         $this->actingAs($this->admin)->post('/work/estimates', $revision)->assertSessionHasNoErrors();
-        $new = Estimate::where('revision_of', $old->id)->sole();
+        $new = Estimate::sole();
         $this->assertSame(30000, $new->amount_cents);
-        $this->assertSame(40001, $old->refresh()->amount_cents);
+        $this->assertSame(40001, $old->versions()->first()->amount_cents);
         $this->actingAs($this->owner)->post($path, $reopen)->assertSessionHasErrors('decision');
-        $this->post("/work/estimates/$new->id/decision", ['decision'=>'accepted'])->assertRedirect();
+        $this->post("/work/estimates/$new->id/decision", ['decision'=>'accepted','estimate_version'=>2])->assertRedirect();
         $this->post("/work/estimates/$new->id/decision", $reopen)->assertSessionHasErrors('decision');
         $this->actingAs($this->admin)->post('/work/estimates', ['request_id'=>(string) Str::uuid()] + $revision)
             ->assertSessionHasErrors('decision');
-        $this->assertDatabaseCount('estimates', 2);
+        $this->assertDatabaseCount('estimates', 1);
+        $this->assertDatabaseCount('estimate_versions', 2);
     }
 
     private function offer(): array

@@ -27,13 +27,13 @@ class CustomerController extends Controller
 
         $records = match ($tab) {
             'inquiries' => (clone $inquiries)->select('id', 'type', 'message', 'status', 'created_at')->latest('id'),
-            'estimates' => (clone $estimates)->select('id', 'project_id', 'title', 'amount_cents', 'due_date', 'status')->latest('id'),
+            'estimates' => (clone $estimates)->select('id', 'current_version', 'project_id', 'title', 'amount_cents', 'due_date', 'status')->latest('id'),
             'projects' => (clone $projects)->select('p.id', 'p.title', DB::raw('COALESCE(approved.budget, 0) AS amount_cents'), 'approved.due_date', 'p.status')->latest('p.id'),
             'billing' => (clone $billing)->select('i.id', 'i.project_id', 'i.label', 'p.title', 'i.amount_cents', 'i.paid_at', 'i.created_at')->latest('i.id'),
             'activity', 'overview' => (clone $inquiries)->selectRaw("'Inquiry received' as event, id, type as title, created_at as occurred_at, NULL as project_id")
                 ->unionAll((clone $estimates)->selectRaw("'Estimate sent', id, title, created_at, NULL"))
                 ->unionAll((clone $estimates)->whereNotNull('decided_at')
-                    ->selectRaw("CASE WHEN status IN ('accepted','converted') THEN 'Estimate accepted' ELSE 'Estimate declined' END, id, title, decided_at, NULL"))
+                    ->selectRaw("CASE WHEN status IN ('accepted','converted') THEN 'Estimate accepted' WHEN status IN ('needs_revision','revised') THEN 'Changes requested' ELSE 'Estimate declined' END, id, title, decided_at, NULL"))
                 ->unionAll((clone $projects)->selectRaw("'Project created', p.id, p.title, p.created_at, p.id"))
                 ->unionAll((clone $projects)->join('project_updates as u', 'u.project_id', '=', 'p.id')
                     ->selectRaw("'Project update', u.id, p.title, u.created_at, p.id"))
