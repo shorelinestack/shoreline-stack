@@ -287,10 +287,10 @@ function toggleCustomer() {
           </section>
           <section class="block" role="tabpanel" id="edit-panel-5" aria-labelledby="edit-tab-5" data-step="5" v-show="active===5">
             <h2>Customer blockers / requirements</h2>
-            <div class="pair">
-              <label>Customer requirements<textarea v-model="estimate.requirements" placeholder="Content, photos, access…" rows="2" maxlength="4000"/></label>
-              <label>Potential blockers<textarea v-model="estimate.blockers" placeholder="Third-party approvals…" rows="2" maxlength="4000"/></label>
-            </div>
+            <ScopeEditor optional field="requirements" label="Customer requirements" :title="estimate.title"
+              v-model="estimate.requirements" placeholder="Content, photos, access…" @saved="estimate.clearErrors('requirements')"/>
+            <ScopeEditor optional field="blockers" label="Potential blockers" :title="estimate.title"
+              v-model="estimate.blockers" placeholder="Third-party approvals…" @saved="estimate.clearErrors('blockers')"/>
           </section>
           <section v-if="!v2" class="block" role="tabpanel" id="edit-panel-6" aria-labelledby="edit-tab-6" data-step="6" v-show="active===6">
             <h2>Completion</h2>
