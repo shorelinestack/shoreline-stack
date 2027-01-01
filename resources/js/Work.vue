@@ -13,6 +13,7 @@ import ServiceLines from './ServiceLines.vue'
 import EstimateVersions from './EstimateVersions.vue'
 import DocumentActivity from './DocumentActivity.vue'
 import EstimateSummary from './EstimateSummary.vue'
+import CustomerInvoice from './CustomerInvoice.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
 
 const props = defineProps(['projectInquiries','stripeSandbox','isAdmin', 'customers', 'customer', 'inquiry', 'estimates', 'projects', 'statuses', 'notice', 'catalog', 'drafts', 'warrantyInvoices'])
@@ -108,6 +109,9 @@ function chooseProject(id) {
 const total = list => list.reduce((sum, entry) => sum + Number(entry.amount_cents), 0)
 const invoices = computed(() => project.value?.payments ?? [])
 const recorded = computed(() => (props.warrantyInvoices ?? []).filter(item => item.project_id === project.value?.id))
+const customerInvoices = computed(() => [...invoices.value,...recorded.value]
+  .map(item=>({...item,reference:reference(item.recorded_at?'NC':'INV',item.id)}))
+  .filter(item=>matches(item.reference)))
 const outstanding = computed(() => total(invoices.value.filter(item => !item.paid_at)))
 const unbilled = computed(() => total(accepted.value) - total(invoices.value) + invoices.value.reduce((sum,i)=>sum+Number(i.tax_cents ?? 0),0))
 const customerLink = id => router.get('/work', id ? { customer: id } : {})
@@ -518,6 +522,12 @@ function submit(form, path) {
               </div>
             </section>
             <section v-if="active==='invoices'">
+              <template v-if="!isAdmin">
+                <CustomerInvoice v-for="item in customerInvoices" :key="item.reference" :invoice="item"
+                  :offers="accepted" :estimate-url="estimateUrl" :date="date" />
+                <p v-if="!customerInvoices.length">No matching invoice.</p>
+              </template>
+              <template v-else>
               <h3 class="flex gap-2 items-center"><ReceiptText :size="20" />Invoices</h3>
               <div v-if="isAdmin && !detail && savedDrafts.length" data-testid="invoice-drafts" class="saved-drafts">
                 <strong>Private drafts</strong>
@@ -663,6 +673,7 @@ function submit(form, path) {
                           @click="settlement.post('/work/payments/' + invoice.id + '/paid', { preserveScroll: true })">Mark paid</button>
                 </div>
               </div>
+              </template>
             </section>
           </div>
         </template>

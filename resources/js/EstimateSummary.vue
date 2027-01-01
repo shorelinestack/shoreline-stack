@@ -1,4 +1,5 @@
 <script setup>
+import EstimateContext from './EstimateContext.vue'
 import {computed} from 'vue'
 const props=defineProps(['offer','admin'])
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
@@ -31,12 +32,7 @@ const deductions=computed(()=>lines.value.flatMap(l=>(l.discounts??[]).map(d=>({
     <p><strong>Estimated completion</strong> · {{offer.due_date}}</p>
     <details :open="admin">
       <summary>View project details</summary>
-      <p><strong>Scope of work</strong><br>{{offer.scope}}</p>
-      <p v-if="offer.estimated_start"><strong>Estimated start</strong> · {{offer.estimated_start}}</p>
-      <p v-if="offer.milestones?.length"><strong>Milestones · calendar days from project start</strong></p>
-      <p v-for="m in offer.milestones">Day {{m.days_from_start}} · {{m.title}}</p>
-      <p v-if="offer.requirements"><strong>Customer requirements</strong><br>{{offer.requirements}}</p>
-      <p v-if="offer.blockers"><strong>Potential blockers</strong><br>{{offer.blockers}}</p>
+      <EstimateContext :offer="offer"/>
     </details>
   </div>
 </template>
