@@ -69,7 +69,7 @@ final class ServiceLines
         $catalog = DB::table('service_catalog')->whereIn('id', array_column($lines, 'service_id'))
             ->where('active', true)->orderBy('id')->sharedLock()->get(['id','name','code','unit'])->keyBy('id');
         $ids = array_unique(array_column($lines, 'estimate_id'));
-        $offers = $ids && $project ? $project->estimates()->where('status','accepted')->whereIn('id',$ids)->get()->keyBy('id') : collect();
+        $offers = $ids && $project ? $project->estimates()->where('status','converted')->whereIn('id',$ids)->get()->keyBy('id') : collect();
         foreach ($lines as $index => $line) {
             $service = $catalog->get($line['service_id']);
             if (isset($line['estimate_id'])) {

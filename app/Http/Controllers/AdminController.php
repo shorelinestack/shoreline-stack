@@ -41,16 +41,32 @@ class AdminController extends Controller
 
     public function webhooks(Request $request): Response
     {
-        $filters = $request->validate(['provider'=>'nullable|string|max:48','status'=>'nullable|in:processed,review,ignored,failed,received']);
+        $filters = $request->validate(['provider'=>'nullable|string|max:48','status'=>'nullable|in:processed,review,reviewed,ignored,failed,received']);
         $events = \App\Models\WebhookEvent::select(['id','provider','environment','event_type','event_id','status','deliveries','result','created_at','processed_at']);
         foreach ($filters as $key => $value) {
             if ($value) $events->where($key,$value);
         }
+        $records = $events->latest('id')->simplePaginate(25)->withQueryString();
+        $records->each(function ($event) {
+            $event->manual_review = $event->provider === 'stripe' && $event->status === 'review'
+                && \App\Services\WebhookInbox::reviewReason($event->event_type) !== null;
+        });
         return Inertia::render('Webhooks', [
-            'records'=>$events->latest('id')->simplePaginate(25)->withQueryString(),
+            'records'=>$records,
             'providers'=>\App\Models\WebhookEvent::distinct()->pluck('provider'),
             'filters'=>$filters, 'days'=>\App\Models\WebhookEvent::retention(),
         ]);
+    }
+
+    public function reviewWebhook(Request $request, int $id): RedirectResponse
+    {
+        $event = \App\Models\WebhookEvent::where('provider','stripe')->findOrFail($id);
+        abort_unless(\App\Services\WebhookInbox::reviewReason($event->event_type), 404);
+        $updated = $event->newQuery()->whereKey($id)->where('status','review')->whereNull('processed_at')
+            ->update(['status'=>'reviewed','processed_at'=>now(),
+                'result'=>'Reviewed by admin #'.$request->user()->id.'. No automatic balance adjustment.']);
+        abort_unless($updated, 409);
+        return back();
     }
 
     public function retryWebhook(int $id, \App\Services\WebhookInbox $inbox): RedirectResponse
@@ -70,12 +86,17 @@ class AdminController extends Controller
                 'notice' => session('admin_notice'),
             ]);
         }
-        $filters = $request->validate(['q' => 'nullable|string|max:100', 'drafts'=>'sometimes|boolean', 'open' => 'sometimes|boolean']);
+        $filters = $request->validate(['q' => 'nullable|string|max:100', 'awaiting'=>'sometimes|boolean', 'drafts'=>'sometimes|boolean', 'open' => 'sometimes|boolean']);
         $query = DB::table('estimates as e')->join('users as u', 'u.id', '=', 'e.user_id');
         $query->select('u.name', 'e.user_id', 'e.title');
-        if ($section === 'estimates') {
+        if ($section === 'estimates' && $request->boolean('drafts')) {
+            $query = DB::table('estimate_drafts as e')->join('users as u','u.id','=','e.user_id')
+                ->selectRaw("u.name, e.user_id, e.title, e.id, 'draft' as status, e.updated_at as date, NULL as amount_cents")
+                ->orderByDesc('e.updated_at');
+        } elseif ($section === 'estimates') {
             $query->addSelect('e.project_id', 'e.id', 'e.status', 'e.amount_cents', 'e.due_date as date')->orderByDesc('e.id');
-            if ($request->boolean('open')) $query->where('e.status', 'pending');
+            if ($request->boolean('awaiting')) $query->where('e.status','accepted');
+            elseif ($request->boolean('open')) $query->where('e.status', 'pending');
         } else {
             $query = \App\Models\Project::ledger()->join('users as u', 'u.id', '=', 'p.user_id')
                 ->select('u.name', 'p.user_id', 'p.title', 'p.id as project_id');
@@ -155,6 +176,7 @@ class AdminController extends Controller
             'counts' => [
                 'inquiries' => DB::table('inquiries')->where('status', 'new')->count(),
                 'estimates' => DB::table('estimates')->where('status', 'pending')->count(),
+                'awaiting' => DB::table('estimates')->where('status', 'accepted')->count(),
                 'projects' => DB::table('projects')->whereNotIn('status', ['completed', 'cancelled'])->count(),
                 'payments' => DB::table('payments')->whereNull('paid_at')->count(),
                 'collected' => (int) DB::table('payments')->whereNotNull('paid_at')->sum('amount_cents'),
@@ -232,6 +254,7 @@ class AdminController extends Controller
     {
         $fields = $request->validate([
             'status' => ['required', Rule::in(self::STATUSES)],
+            'employee_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_admin', 1)->where('is_active', 1)],
             'admin_notes' => 'nullable|string|max:4000',
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_admin', 0)],
         ]);
@@ -240,7 +263,7 @@ class AdminController extends Controller
             $inquiry = DB::table('inquiries')->where('id', $id)->lockForUpdate()->first();
             abort_if(!$inquiry, 404);
             if (array_key_exists('user_id', $fields) && (int) $fields['user_id'] !== (int) $inquiry->user_id) {
-                if ($inquiry->project_id || DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending', 'accepted'])->exists()) {
+                if ($inquiry->project_id || DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending', 'accepted', 'converted'])->exists()) {
                     throw ValidationException::withMessages(['user_id' => 'A project or estimate links this inquiry to its customer.']);
                 }
                 if ($fields['user_id'] !== null && !User::whereKey($fields['user_id'])->where('is_active', true)->exists()) {

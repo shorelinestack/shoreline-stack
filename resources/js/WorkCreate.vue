@@ -1,9 +1,11 @@
 <script setup>
 import {ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
+import RecordTable from './RecordTable.vue'
+import ScopeEditor from './ScopeEditor.vue'
 import ServiceLines from './ServiceLines.vue'
 
-const props = defineProps(['revision','mode','customer','customers','projects','catalog','inquiry','notice'])
+const props = defineProps(['savedDraft','revision','mode','customer','customers','projects','catalog','inquiry','notice'])
 const source = props.revision
 const title = source ? 'Revise estimate #'+source.id : {estimate:'Create estimate',project:'Create project',link:'Add to existing project'}[props.mode]
 const path = props.mode==='estimate' ? '/work/estimates/create' : '/work/projects/create'
@@ -16,16 +18,34 @@ function submitProject(form, url) {
 }
 const projectForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, title:'', request_id:crypto.randomUUID()})
 const linkForm = useForm({user_id:props.customer?.id, inquiry:props.inquiry?.id, project_id:null})
+const projectId = props.savedDraft?.project_id ?? source?.project_id ?? props.inquiry?.project_id ?? initialProject
+const linkedProject = props.projects.find(p=>p.id===projectId)
+function estimateTitle() {
+  if (!props.customer) return ''
+  const name = props.customer.name.trim()
+  if (!linkedProject) return ('Estimate for '+name+(props.inquiry?' - INQ-'+String(props.inquiry.id).padStart(5,'0'):'')).slice(0,160)
+  const project = linkedProject.title.trim()
+  const subject = project.toLowerCase().startsWith(name.toLowerCase()) ? project : name+' – '+project
+  return Array.from('Estimate for '+subject).slice(0,160).join('')
+}
+const defaultTitle = estimateTitle()
 const estimate = useForm({
   revision_of: source?.id,
-  project_id: source?.project_id ?? props.inquiry?.project_id ?? initialProject,
-  user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? '', scope: source?.scope ?? '',
+  project_id: projectId,
+  user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? defaultTitle, scope: source?.scope ?? props.inquiry?.message ?? '',
   terms: source?.terms ?? '', due_date: source?.due_date ?? '', amount: source ? (source.amount_cents/100).toFixed(2) : '',
   lines: (source?.lines ?? []).map(line => ({
     service_id: Number(line.service_id), quantity: Number(line.quantity),
     rate: (line.rate_cents/100).toFixed(2), description: line.description ?? ''
-  })), request_id: crypto.randomUUID()
+  })), request_id: crypto.randomUUID(), version:0,
+  ...(props.savedDraft && {...props.savedDraft,scope:props.savedDraft.scope??'',terms:props.savedDraft.terms??'',
+    amount:props.savedDraft.amount??'',due_date:props.savedDraft.due_date??''})
 })
+const scopeEditor = ref(null)
+function sendEstimate() {
+  if (!estimate.scope.trim()) return scopeEditor.value.open()
+  estimate.post('/work/estimates',{preserveState:'errors'})
+}
 const addingCustomer = ref(false)
 const nameInput = ref(null)
 const personForm = useForm({name:'', email:'', phone:'', title:'', start_date:'', production_url:'', preview_url:'', return_to:'work'})
@@ -47,7 +67,37 @@ function toggleCustomer() {
       <p v-if="source.declines?.at(-1)?.reason" class="whitespace-pre-wrap">Customer feedback · {{ source.declines.at(-1).reason }}</p>
     </section>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <section v-if="inquiry" class="context">
+    <template v-if="mode==='estimate'">
+      <section v-if="!customer" aria-labelledby="pick-customer">
+        <h2 id="pick-customer">Choose a customer</h2>
+        <RecordTable title="Customers" :columns="['Customer','Email']" :rows="customers.map(c=>({href:path+'?customer='+c.id,cells:[c.name,c.email]}))"/>
+      </section>
+      <template v-else>
+        <section class="context summary" aria-labelledby="customer-title">
+          <h2 id="customer-title">Customer</h2>
+          <strong>{{customer.name}}</strong>
+          <div class="flex flex-wrap gap-x-5 gap-y-1">
+            <a :href="'mailto:'+customer.email">{{customer.email}}</a>
+            <a v-if="customer.phone" :href="'tel:'+customer.phone">{{customer.phone}}</a>
+          </div>
+        </section>
+        <section v-if="linkedProject" class="context summary" aria-labelledby="project-title">
+          <h2 id="project-title">Project</h2>
+          <strong>{{linkedProject.title}}</strong>
+          <div class="flex flex-wrap gap-x-4 gap-y-1">
+            <span>Project #{{linkedProject.id}}</span>
+            <span class="capitalize">{{linkedProject.status.replaceAll('_',' ')}}</span>
+            <span v-if="linkedProject.start_date">Start date {{linkedProject.start_date}}</span>
+            <span v-if="inquiry">INQ-{{String(inquiry.id).padStart(5,'0')}}</span>
+          </div>
+          <details v-if="inquiry"><summary>Original request</summary><p class="whitespace-pre-wrap">{{inquiry.message}}</p></details>
+        </section>
+        <section v-else-if="customer.is_active">
+          <p>After acceptance, you can create a project or add this estimate to an open project.</p>
+        </section>
+      </template>
+    </template>
+    <section v-else-if="inquiry" class="context">
       <strong>{{customer.name}} · INQ-{{String(inquiry.id).padStart(5,'0')}}</strong>
       <p class="whitespace-pre-wrap">{{inquiry.message}}</p>
     </section>
@@ -104,16 +154,10 @@ function toggleCustomer() {
         <label v-if="projects.length" class="flex items-center gap-2"><input type="checkbox" style="width:auto" v-model="addEstimate">Add a new estimate for this request</label>
         <button class="btn" :disabled="!linkForm.project_id || linkForm.processing">Link project</button>
       </form>
-      <form v-else data-testid="estimate-form" @submit.prevent="estimate.post('/work/estimates',{preserveState:'errors'})">
-          <label>Project for this estimate
-            <select required name="project_id" v-model="estimate.project_id" :disabled="!!source || !!inquiry?.project_id">
-              <option v-if="!inquiry?.project_id" :value="null">Choose an existing project</option>
-              <option v-for="item in projects" :key="item.id" :value="item.id">#{{item.id}} · {{item.title}}</option>
-            </select>
-          </label>
-          <Link v-if="!projects.length && !inquiry" :href="'/work/projects/create?customer='+customer.id">No projects yet. Create a project →</Link>
+      <form v-else data-testid="estimate-form" @submit.prevent="sendEstimate">
+          <h2>Estimate</h2>
           <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
-          <label>Scope of work<textarea name="scope" v-model="estimate.scope" maxlength="4000" rows="3" required></textarea></label>
+          <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
           <ServiceLines :catalog="catalog" :form="estimate" />
           <div class="pair">
             <label>Amount (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
@@ -121,13 +165,19 @@ function toggleCustomer() {
           </div>
           <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
-          <button class="btn" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          <button type="button" class="btn secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
+          <button class="btn" :disabled="estimate.processing" >{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
       </form>
     </template>
     <p v-else-if="customer">This account is inactive.</p>
   </main>
 </template>
 <style scoped>
+h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
+.summary{display:grid;gap:6px}
+.summary h2{font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:var(--sea)}
+.summary strong{font-size:1.2rem}
+.summary summary{cursor:pointer;color:var(--sea);margin-top:6px}
 main.wrap{max-width:800px;overflow-wrap:anywhere}
 h1{font-size:clamp(2rem,5vw,3rem);margin:14px 0 24px}
 .context,form{padding:clamp(16px,3vw,28px);background:var(--paper);border:1px solid var(--line);border-radius:16px;margin-bottom:18px}

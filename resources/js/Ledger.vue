@@ -1,4 +1,5 @@
 <script setup>
+import RecordTable from './RecordTable.vue'
 import {ref} from 'vue'
 import {Head,Link,router,useForm} from '@inertiajs/vue3'
 import {ArrowUpRight, LoaderCircle} from 'lucide-vue-next'
@@ -7,11 +8,25 @@ const policy=useForm({require_email:!!props.security?.require_email,require_totp
 const title=props.section[0].toUpperCase()+props.section.slice(1)
 const path='/admin/'+props.section
 const search=ref(props.filters?.q ?? '')
-const open=ref(props.filters?.open==='1')
+const open=ref(props.filters?.awaiting==='1'?'accepted':props.filters?.open==='1')
 const appearance=window.shorelineAppearance
 const money=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
 const dateLabel={payments:'Paid', invoices:'Issued',projects:'Target',estimates:'Target'}
-const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters?.drafts?1:undefined,open:open.value?'1':undefined})
+const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters?.drafts?1:undefined,awaiting:open.value==='accepted'?1:undefined,open:open.value===true?'1':undefined})
+function recordRow(r) {
+  let href='/work?customer='+r.user_id+'&project='+r.project_id
+  let note='#'+r.id
+  if(props.section==='estimates') href=r.status==='draft'?'/work/estimates/create?draft='+r.id:'/work/estimates/'+r.id
+  else if(props.section!=='projects'){
+    const ref='SS-'+(r.status==='no_charge'?'NC':'INV')+'-'+String(r.id).padStart(6,'0')
+    href+='&tab=invoices'+(r.status==='draft'?'&draft='+r.id:'&detail='+ref)
+    if(props.section==='payments') href+='&from=payments'
+    note=(r.status==='draft'?'Draft #'+r.id:ref)+' · '+r.label
+    if(r.estimate_id) note+=' · Estimate #'+r.estimate_id
+    if(Number(r.warranty_cents)||Number(r.credit_cents)) note+=' · Service value '+money.format(r.gross_cents/100)+' · Covered '+money.format((Number(r.warranty_cents)+Number(r.credit_cents))/100)
+  }
+  return {href,note,cells:[r.title,r.name,r.status.replaceAll('_',' '),r.date?.slice(0,10)||'—',r.amount_cents==null?'—':money.format(r.amount_cents/100)]}
+}
 </script>
 <template>
   <Head :title="title+' | Shoreline Stack'"/>
@@ -50,9 +65,11 @@ const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters
     <template v-else>
       <form @submit.prevent="filter" class="flex flex-wrap items-center gap-3">
         <input type="search" v-model="search" aria-label="Search records" placeholder="Customer or project" maxlength="100">
-        <Link v-if="section==='invoices'" :href="filters.drafts ? path : path+'?drafts=1'">{{filters.drafts?'Issued invoices':'Saved drafts'}}</Link>
+        <Link v-if="section==='estimates'" :href="filters.drafts ? path : path+'?drafts=1'">{{filters.drafts?'Sent estimates':'Saved drafts'}}</Link>
+        <Link v-if="section==='invoices'"  :href="filters.drafts ? path : path+'?drafts=1'">{{filters.drafts?'Issued invoices':'Saved drafts'}}</Link>
         <select v-if="section!=='payments' && !filters.drafts" aria-label="Status" v-model="open" @change="filter">
           <option :value="false">All statuses</option>
+          <option v-if="section==='estimates'" value="accepted">Accepted — Awaiting conversion</option>
           <option :value="true">{{ {estimates:'Pending',projects:'Active',invoices:'Unpaid'}[section] }}</option>
         </select>
         <button class="btn small">Search</button>
@@ -66,13 +83,7 @@ const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters
         <small>Warranty {{money.format(credits.warranty/100)}} · Other credits {{money.format(credits.other/100)}} · Across matching invoices</small>
       </div>
       <div class="panel">
-        <Link class="line" v-for="r in records.data" :key="r.status+'-'+r.id" :href="'/work?customer='+r.user_id+(r.project_id?'&project='+r.project_id:'')+(section==='projects'?'':'&tab='+(section==='estimates'?'estimates':'invoices'))+(r.status==='draft'?'&draft='+r.id:'')">
-          <div><strong>{{r.title}}</strong><small>{{r.name}} · #{{r.status==='no_charge'?'NC-':''}}{{r.id}} {{r.label}}<template v-if="r.estimate_id"> · Estimate #{{r.estimate_id}}</template></small>
-            <small v-if="Number(r.warranty_cents) || Number(r.credit_cents)">Service value {{money.format(r.gross_cents/100)}} · Covered {{money.format((Number(r.warranty_cents)+Number(r.credit_cents))/100)}}</small></div>
-          <span class="capitalize">{{r.status.replaceAll('_',' ')}}</span>
-          <small>{{filters.drafts?'Updated':dateLabel[section]}} {{r.date ? r.date.slice(0,10) : '—'}}</small>
-          <strong>{{money.format(r.amount_cents/100)}}</strong><ArrowUpRight :size="18"/>
-        </Link>
+        <RecordTable v-if="records.data.length" :title="title" :columns="[title.slice(0,-1),'Customer','Status',filters.drafts?'Updated':dateLabel[section],section==='projects'?'Approved':'Total']" :rows="records.data.map(recordRow)" />
         <p v-if="!records.data.length">No {{section}} {{search || open ? 'match this filter.' : 'yet.'}} <Link v-if="search || open" :href="path">Clear filters</Link></p>
       </div>
       <div class="flex gap-4 mt-4">

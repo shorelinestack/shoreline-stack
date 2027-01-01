@@ -69,7 +69,7 @@ $seeded = DB::transaction(function () use ($now, $add, $password, $login) {
     foreach ($jobs as $n=>[$i,$days,$title,$scope,$price,$state,$update,$bills]) {
         $at=$now->subDays($days);
         $owner=$people[$i]['user_id'];
-        $outcome=match($state){'offered'=>'pending','declined'=>'declined',default=>'accepted'};
+        $outcome=match($state){'offered'=>'pending','declined'=>'declined',default=>'converted'};
         $decision=$at->addDays(2);
         $inquiry=$add('inquiries',$people[$i]+[
             'type'=>'quote','message'=>$scope,'status'=>$state==='offered'?'estimating':'closed',
@@ -77,7 +77,7 @@ $seeded = DB::transaction(function () use ($now, $add, $password, $login) {
         ],$at,$decision);
         $recent=$state==='completed'?$at->addDays(17):$now->subHours(12+$n);
         $project=$add('projects',[
-            'user_id'=>$owner,'title'=>$title,'status'=>$outcome==='accepted'?$state:'pending',
+            'user_id'=>$owner,'title'=>$title,'status'=>$outcome==='converted'?$state:'pending',
             'start_date'=>$state==='pending'?null:$at->addDays(3)->toDateString(),
             'admin_notes'=>encrypt('Review the agreed scope before accepting additional requests.', false),
         ],$at,$recent);
@@ -87,7 +87,7 @@ $seeded = DB::transaction(function () use ($now, $add, $password, $login) {
             'due_date'=>$at->addDays($days>45?20:42)->toDateString(),
             'status'=>$outcome,'decided_at'=>$state==='offered'?null:$decision,
         ],$at->addDay(),$decision);
-        if ($outcome!=='accepted') continue;
+        if ($outcome!=='converted') continue;
         if ($state!=='pending') $add('project_updates',[
             'project_id'=>$project,'body'=>'I’ve started the work and confirmed the requirements.','status'=>'in_progress',
         ],$at->addDays(3));

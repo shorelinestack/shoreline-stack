@@ -17,7 +17,7 @@ class Project extends Model
 
     public static function ledger(): \Illuminate\Database\Query\Builder
     {
-        $approved = \Illuminate\Support\Facades\DB::table('estimates')->where('status', 'accepted')
+        $approved = \Illuminate\Support\Facades\DB::table('estimates')->where('status', 'converted')
             ->selectRaw('project_id, SUM(amount_cents) AS budget, MAX(due_date) AS due_date')->groupBy('project_id');
 
         return \Illuminate\Support\Facades\DB::table('projects as p')
@@ -65,7 +65,7 @@ class Project extends Model
     {
         $requested = self::allocations($estimateId, $subtotal, $lines);
         if (!$requested) return;
-        $balances = $this->estimates()->where('status','accepted')->whereIn('id',array_keys($requested))
+        $balances = $this->estimates()->where('status','converted')->whereIn('id',array_keys($requested))
             ->pluck('amount_cents','id')->all();
         foreach ($this->payments()->get(['estimate_id','amount_cents','tax_cents','lines']) as $payment) {
             foreach (self::allocations($payment->estimate_id, $payment->amount_cents - ($payment->tax_cents ?? 0), $payment->lines ?? []) as $key=>$amount) {
@@ -83,7 +83,7 @@ class Project extends Model
 
     public function remainingCents(): int
     {
-        return $this->estimates()->where('status', 'accepted')->sum('amount_cents') - $this->payments()
+        return $this->estimates()->where('status', 'converted')->sum('amount_cents') - $this->payments()
             ->sum(\Illuminate\Support\Facades\DB::raw('amount_cents - COALESCE(tax_cents, 0)'));
     }
 

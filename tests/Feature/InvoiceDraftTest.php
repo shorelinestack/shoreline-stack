@@ -50,7 +50,7 @@ final class InvoiceDraftTest extends TestCase
             'amount_cents' => 40001, 'terms' => 'Balance on completion',
             'due_date' => today()->addWeek()->toDateString(), 'request_id' => (string) Str::uuid(),
         ]);
-        $estimate->forceFill(['status' => 'accepted', 'decided_at' => now()])->save();
+        $estimate->forceFill(['status' => 'converted', 'decided_at' => now()])->save();
 
         return $project;
     }
@@ -175,7 +175,7 @@ final class InvoiceDraftTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('estimate_id');
         $estimate->forceFill(['status'=>'pending'])->save();
         $this->postJson(self::API, ['estimate_id'=>$estimate->id] + $payload)->assertUnprocessable();
-        $estimate->forceFill(['status'=>'accepted','amount_cents'=>15000])->save();
+        $estimate->forceFill(['status'=>'converted','amount_cents'=>15000])->save();
         $extra = $estimate->replicate(['request_id']);
         $extra->save();
         $draft = $this->postJson(self::API, ['estimate_id'=>$estimate->id] + $payload)
@@ -213,6 +213,7 @@ final class InvoiceDraftTest extends TestCase
         $this->postJson($url,$payload)->assertRedirect();
         $this->postJson($url,$payload)->assertRedirect();
         $payment = Payment::sole();
+        $this->assertSame('in_sandbox',$payment->stripe_invoice_id);
         $this->assertSame('https://invoice.stripe.com/i/automatic',$payment->invoice_url);
         $this->assertSame(0,$payment->tax_cents);
         $this->assertSame(12001,$payment->amount_cents);

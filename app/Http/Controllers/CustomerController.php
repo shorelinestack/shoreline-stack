@@ -33,7 +33,7 @@ class CustomerController extends Controller
             'activity', 'overview' => (clone $inquiries)->selectRaw("'Inquiry received' as event, id, type as title, created_at as occurred_at, NULL as project_id")
                 ->unionAll((clone $estimates)->selectRaw("'Estimate sent', id, title, created_at, NULL"))
                 ->unionAll((clone $estimates)->whereNotNull('decided_at')
-                    ->selectRaw("CASE WHEN status = 'accepted' THEN 'Estimate accepted' ELSE 'Estimate declined' END, id, title, decided_at, NULL"))
+                    ->selectRaw("CASE WHEN status IN ('accepted','converted') THEN 'Estimate accepted' ELSE 'Estimate declined' END, id, title, decided_at, NULL"))
                 ->unionAll((clone $projects)->selectRaw("'Project created', p.id, p.title, p.created_at, p.id"))
                 ->unionAll((clone $projects)->join('project_updates as u', 'u.project_id', '=', 'p.id')
                     ->selectRaw("'Project update', u.id, p.title, u.created_at, p.id"))

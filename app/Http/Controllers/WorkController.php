@@ -25,8 +25,18 @@ class WorkController extends Controller
         $customers = [];
         $inquiry = null;
 
+        $draft = null;
+        if ($admin && $request->routeIs('estimates.create') && $request->filled('draft')) {
+            $record = DB::table('estimate_drafts')->find($request->integer('draft'));
+            abort_unless($record, 404);
+            $draft = decrypt($record->payload);
+            $draft['version'] = $record->version;
+            $request->merge(['customer'=>$record->user_id,'revision'=>$draft['revision_of'] ?? null,
+                'inquiry'=>$draft['inquiry_id'] ?? null,'project'=>$draft['project_id'] ?? null]);
+        }
         if ($admin) {
             $request->validate(['customer' => 'nullable|integer|min:1', 'inquiry' => 'nullable|integer|min:1']);
+            if ($request->routeIs('estimates.create')) $fields[] = 'phone';
             $customers = User::where('is_admin', false)->orderBy('name')->get($fields);
             $customer = $request->filled('customer') ? $customers->find($request->integer('customer')) : null;
             abort_if($request->filled('customer') && ! $customer, 404);
@@ -50,16 +60,15 @@ class WorkController extends Controller
                 $revision = Estimate::where('user_id', $customer->id)->where('status','declined')
                     ->findOrFail($request->integer('revision'));
                 abort_unless($revision->inquiry_id == ($inquiry->id ?? null), 404);
-                abort_if(Estimate::where('project_id',$revision->project_id)->where('id','>',$revision->id)->exists()
-                    || $revision->project->status === 'cancelled', 409, 'This estimate is no longer available for revision.');
+                abort_if(!$revision->canRevise(), 409, 'This estimate is no longer available for revision.');
             }
             return Inertia::render('WorkCreate', [
-                'revision' => $revision,
+                'revision' => $revision, 'savedDraft'=>$draft,
                 'mode' => $link ? 'link' : ($request->routeIs('projects.create') ? 'project' : 'estimate'),
                 'customer' => $customer,
-                'customers' => $inquiry ? [] : $customers->where('is_active', true)->values(),
+                'customers' => $inquiry || ($customer && $request->routeIs('estimates.create')) ? [] : $customers->where('is_active', true)->values(),
                 'inquiry' => $inquiry,
-                'projects' => $customer?->projects()->where('status','!=','cancelled')->orderBy('title')->get(['id','title']) ?? [],
+                'projects' => $customer?->projects()->where('status','!=','cancelled')->orderBy('title')->get(['id','title','status','start_date']) ?? [],
                 'catalog' => $request->routeIs('estimates.create') ? DB::table('service_catalog')->where('active',true)
                     ->orderBy('name')->get(['id','code','name','unit','rate_cents','tax_note']) : [],
                 'notice' => session('work_notice'),
@@ -82,7 +91,10 @@ class WorkController extends Controller
         $comments = DB::table('project_comments as c')->join('users as u', 'u.id', '=', 'c.user_id')
             ->whereIn('c.project_id', $ids)->orderByDesc('c.id')
             ->get(['c.id', 'c.project_id', 'c.body', 'c.milestone_id', 'c.created_at', 'u.name as author_name', 'u.is_admin'])->groupBy('project_id');
+        $tasks = DB::table('project_tasks')->whereIn('project_id', $ids)->orderBy('id')
+            ->get(['project_id','estimate_id','title','description','amount_cents','status'])->groupBy('project_id');
         foreach ($projects as $project) {
+            $project->tasks = $tasks->get($project->id, []);
             $project->milestones = $milestones->get($project->id, []);
             $project->comments = $comments->get($project->id, []);
         }
@@ -98,7 +110,7 @@ class WorkController extends Controller
             'customers' => $customers,
             'customer' => $customer?->only($fields),
             'inquiry' => $inquiry,
-            'estimates' => $customer ? Estimate::where('user_id', $customer->id)->whereIn('project_id',$ids)->latest('id')->get() : [],
+            'estimates' => $customer ? Estimate::where('user_id', $customer->id)->when($focus, fn ($q)=>$q->whereIn('project_id',$ids))->latest('id')->get() : [],
             'projects' => $projects,
             'drafts' => $admin && $customer ? \App\Models\InvoiceDraft::whereNull('payment_id')->whereNull('cancelled_at')->whereNull('recorded_at')
                 ->whereIn('project_id', $ids)
@@ -154,6 +166,21 @@ class WorkController extends Controller
         return $this->customerPage($project, 'Project details saved.');
     }
 
+    public function beginEstimate(Request $request, int $id): RedirectResponse
+    {
+        $request->validate([
+            'create_customer' => 'sometimes|boolean',
+            'user_id' => 'required_unless:create_customer,true|prohibited_if:create_customer,true|integer|min:1',
+        ]);
+        $project = $request->boolean('create_customer')
+            ? $this->workflow->beginGuestEstimate($id)
+            : $this->workflow->beginEstimate($id, $request->integer('user_id'));
+
+        return to_route('estimates.create', [
+            'customer' => DB::table('inquiries')->where('id',$id)->value('user_id'), 'project' => $project?->id, 'inquiry' => $id,
+        ]);
+    }
+
     public function linkProject(Request $request): RedirectResponse
     {
         $data = $request->validate(['user_id'=>'required|integer|min:1','project_id'=>'required|integer|min:1','inquiry'=>'required|integer|min:1']);
@@ -183,14 +210,30 @@ class WorkController extends Controller
         return $this->afterProject($request, $project, 'Project created.');
     }
 
+    public function saveEstimateDraft(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'request_id'=>'required|uuid','version'=>'required|integer|min:0',
+            'user_id'=>'required|integer|min:1','project_id'=>'nullable|integer|min:1',
+            'inquiry_id'=>'nullable|integer|min:1','revision_of'=>'nullable|integer|min:1',
+            'title'=>'required|string|max:160','scope'=>'nullable|string|max:4000',
+            'terms'=>'nullable|string|max:4000','due_date'=>'nullable|date_format:Y-m-d',
+            'amount'=>'nullable|string|max:20', ...\App\Services\ServiceLines::RULES,
+            'lines.*.warranty'=>'sometimes|boolean|declined',
+        ]);
+        $id = $this->workflow->saveDraft($data);
+        return to_route('estimates.create',['draft'=>$id])->with('work_notice','Draft saved. Only administrators can see it.');
+    }
+
     public function sendEstimate(Request $request): RedirectResponse
     {
         $data = $request->validate([
+            'version'=>'sometimes|integer|min:0',
             'request_id' => 'nullable|uuid',
             'user_id' => 'required|integer|min:1',
             'revision_of' => 'nullable|integer|min:1',
             'inquiry_id' => 'nullable|integer|min:1',
-            'project_id' => 'required_with:revision_of|nullable|integer|min:1',
+            'project_id' => 'nullable|integer|min:1',
             'title' => 'required|string|max:160',
             'scope' => 'required|string|max:4000',
             'terms' => 'required|string|max:4000',
@@ -201,9 +244,38 @@ class WorkController extends Controller
         ]);
 
         $estimate = $this->workflow->sendEstimate($data);
+        if (!$estimate->project_id) return to_route('estimates.show', $estimate)->with('work_notice','Estimate available to the customer.');
 
         return to_route('work', ['customer' => $estimate->user_id, 'project' => $estimate->project_id, 'tab'=>'estimates'])
             ->with('work_notice', 'Estimate available to the customer.');
+    }
+
+    public function estimateDetail(Request $request, Estimate $estimate): Response
+    {
+        $admin = $request->user()->is_admin;
+        abort_unless($admin || $request->user()->id === $estimate->user_id, 404);
+        if ($estimate->project_id && !($admin && $estimate->status === 'accepted')) {
+            return to_route('work', ['customer'=>$admin ? $estimate->user_id : null, 'project'=>$estimate->project_id,
+                'view'=>'estimates', 'tab'=>'estimates', 'detail'=>'estimate-'.$estimate->id]);
+        }
+        $customer = User::findOrFail($estimate->user_id);
+        return Inertia::render('EstimateDetail', [
+            'offer'=>$estimate, 'isAdmin'=>$admin, 'customer'=>$customer->only(['id','name','is_active']),
+            'notice'=>$request->session()->get('work_notice'), 'canRevise'=>$estimate->canRevise(),
+            'projects'=>$admin && $estimate->status === 'accepted' ? $customer->projects()
+                ->whereNotIn('status',['completed','cancelled'])->when($estimate->project_id, fn ($q)=>$q->whereKey($estimate->project_id))->orderBy('title')->get(['id','title','status']) : [],
+        ])->toResponse($request);
+    }
+
+    public function convert(Request $request, Estimate $estimate): RedirectResponse
+    {
+        $project = $this->workflow->convert($estimate, $request->validate([
+            'project_id'=>'nullable|integer|min:1',
+            'title'=>'required_without:project_id|string|max:160',
+            'description'=>'nullable|string|max:4000',
+        ]));
+        return to_route('work', ['customer'=>$project->user_id, 'project'=>$project->id])
+            ->with('work_notice','Estimate converted. Project tasks added.');
     }
 
     public function decide(Request $request, int $estimate): Response
@@ -217,11 +289,14 @@ class WorkController extends Controller
             $project = $this->workflow->reconsider($request->user()->id, $estimate);
             $request->session()->flash('work_notice', 'Estimate reopened for review.');
 
-            return Inertia::location(route('work', ['view'=>'estimates', 'project'=>$project]));
+            if (!$project) return Inertia::location(route('estimates.show', $estimate));
+            return Inertia::location(route('work', ['view'=>'estimates', 'project'=>$project, 'detail'=>$request->boolean('detail')?'estimate-'.$estimate:null]));
         }
         $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null);
 
-        return to_route('work', ['view'=>'estimates','project'=>Estimate::findOrFail($estimate)->project_id])
+        $projectId = Estimate::findOrFail($estimate)->project_id;
+        if (!$projectId) return to_route('estimates.show', $estimate)->with('work_notice','Estimate '.$data['decision'].'.');
+        return to_route('work', ['view'=>'estimates','project'=>$projectId, 'detail'=>$request->boolean('detail')?'estimate-'.$estimate:null])
             ->with('work_notice', 'Estimate '.$data['decision'].'.');
     }
 

@@ -1,12 +1,14 @@
 <script setup>
+import RecordTable from './RecordTable.vue'
 import { computed, ref } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { ArrowRight, BriefcaseBusiness, FileText, Inbox, ReceiptText, Search } from 'lucide-vue-next'
+import { ArrowRight, BriefcaseBusiness, FileText, Inbox, ReceiptText, RotateCcw, Search } from 'lucide-vue-next'
 
 const props = defineProps(['accounts', 'counts', 'filters', 'notice', 'records', 'statuses'])
 const customers = computed(() => props.filters.view === 'customers')
 const metrics = [
   ['inquiries', 'New inquiries', Inbox, '/admin?view=inquiries&status=new'],
+  ['awaiting', 'Accepted · Awaiting conversion', FileText, '/admin/estimates?awaiting=1'],
   ['estimates', 'Pending estimates', FileText, '/admin/estimates?open=1'],
   ['projects', 'Active projects', BriefcaseBusiness, '/admin/projects?open=1'],
   ['payments', 'Unpaid invoices', ReceiptText, '/admin/invoices?open=1'],
@@ -15,6 +17,10 @@ const money = cents => (cents/100).toLocaleString('en-US',{style:'currency',curr
 const search = ref(props.filters.q ?? '')
 const status = ref(props.filters.status ?? '')
 const type = ref(props.filters.type ?? '')
+function resetFilters() {
+  search.value = status.value = type.value = ''
+  router.get('/admin', props.filters.view ? {view: props.filters.view} : {})
+}
 function filter() {
   router.get('/admin', {
     view: customers.value ? 'customers' : 'inquiries',
@@ -27,6 +33,12 @@ const creating = ref(false)
 const customer = useForm({ name: '', email: '', phone: '', is_active: true })
 const dateText = value => new Date(value.replace(' ', 'T') + 'Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})
 const label = value => value.replaceAll('_',' ')
+const rows=computed(()=>props.records.data.map(r=>({
+  href:'/admin/'+(customers.value?'customers':'inquiries')+'/'+r.id,
+  note:customers.value?(r.organization?r.name:'Individual'):'INQ-'+String(r.id).padStart(5,'0')+' · '+r.type,
+  cells:customers.value?[r.organization?.name||r.name,r.email,r.is_active?'Active':'Inactive']:
+    [r.message.slice(0,85)+(r.message.length>85?'…':''),r.name,dateText(r.created_at),label(r.status)]
+})))
 </script>
 
 <template>
@@ -74,25 +86,14 @@ const label = value => value.replaceAll('_',' ')
             <option value="">Inbox · all active and closed</option>
             <option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option>
           </select>
-          <button class="btn small" aria-label="Search records"><Search :size="16" /></button>
+          <div class="flex gap-2">
+            <button class="btn small" aria-label="Search records"><Search :size="16" /></button>
+            <button type="button" class="btn small secondary" aria-label="Reset filters" title="Reset filters" @click="resetFilters"><RotateCcw :size="16" /></button>
+          </div>
         </form>
-        <Link v-for="row in records.data" :key="row.id" class="record"
-              :href="'/admin/'+(customers?'customers':'inquiries')+'/'+row.id">
-          <span>
-            <strong>{{ row.organization?.name || row.name }}</strong>
-            <small v-if="customers">{{ row.organization ? row.name : 'Individual' }}</small>
-            <small v-else>INQ-{{ String(row.id).padStart(5,'0') }} · {{ row.type }}</small>
-          </span>
-          <span class="summary">
-            <span>{{ customers ? row.email : row.message }}</span>
-            <small>{{ customers ? (row.organization?'Organization':'Personal account') : dateText(row.created_at) }}</small>
-          </span>
-          <span class="kind" :class="{muted:customers?!row.is_active:['closed','spam','archived'].includes(row.status)}">
-            {{ customers ? (row.is_active?'Active':'Inactive') : label(row.status) }}
-          </span>
-          <ArrowRight :size="17"/>
-        </Link>
-        <p v-if="!records.data.length">No matches. <Link :href="customers ? '/admin?view=customers' : '/admin'">Reset filters</Link></p>
+        <RecordTable v-if="records.data.length" :title="customers?'Customers':'Inquiries'"
+          :columns="customers?['Customer','Email','Status']:['Inquiry','Customer','Received','Status']" :rows="rows"/>
+        <p v-if="!records.data.length">No matches. <button type="button" @click="resetFilters">Clear all filters</button></p>
         <div class="flex gap-3 my-3">
           <Link v-if="records.prev_page_url" :href="records.prev_page_url">← Previous</Link>
           <Link v-if="records.next_page_url" :href="records.next_page_url">Next →</Link>

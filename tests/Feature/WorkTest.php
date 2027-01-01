@@ -60,8 +60,26 @@ final class WorkTest extends TestCase
         $wrong['data']['object']['amount_paid']=1;
         $send($wrong)->assertOk();
         $this->assertNull(Payment::sole()->paid_at);
+        foreach (['invoice.payment_failed','invoice.voided','invoice.marked_uncollectible'] as $index=>$type) {
+            $exception = ['id'=>'evt_exception_'.$index,'type'=>$type] + $data;
+            $exception['data']['object']['status'] = 'open';
+            $send($exception)->assertOk();
+            $this->assertDatabaseHas('webhook_events',['event_id'=>$exception['id'],'status'=>'review','processed_at'=>null]);
+        }
+        $this->assertNull(Payment::sole()->paid_at);
+        Payment::sole()->forceFill(['stripe_invoice_id'=>'in_original'])->save();
+        $send(['id'=>'evt_different_invoice'] + $data)->assertOk();
+        $this->assertNull(Payment::sole()->paid_at);
+        $data['data']['object']['id'] = 'in_original';
+        $data['data']['object']['hosted_invoice_url'] = 'https://invoice.stripe.com/i/rotated';
         $send($data)->assertOk();
         $send($data)->assertOk();
+        $refund = ['id'=>'evt_refund','type'=>'charge.refunded','livemode'=>false,'data'=>['object'=>[
+            'object'=>'charge','amount_refunded'=>2500,'livemode'=>false,
+        ]]];
+        $send($refund)->assertOk();
+        $send($refund)->assertOk();
+        $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_refund','status'=>'review','deliveries'=>2]);
         $send(['id'=>'evt_again'] + $data)->assertOk();
         $this->assertNotNull(Payment::sole()->paid_at);
         $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_demo','deliveries'=>2,'status'=>'processed']);
@@ -72,8 +90,16 @@ final class WorkTest extends TestCase
         $this->get('/admin/webhooks?provider=stripe&status=processed')->assertOk()->assertDontSee('private@example.test')
             ->assertInertia(fn ($page) => $page->has('records.data',1)->missing('records.data.0.payload'));
         $this->actingAs($this->owner)->get('/admin/webhooks')->assertForbidden();
+        $reviewPath = '/admin/webhooks/'.\App\Models\WebhookEvent::where('event_id','evt_refund')->sole()->id.'/review';
+        $this->withSession(['_token'=>'review-session'])->withHeader('X-CSRF-TOKEN','review-session');
+        $this->post($reviewPath)->assertForbidden();
+        $this->actingAs($this->admin)->post($reviewPath)->assertRedirect();
+        $this->post($reviewPath)->assertConflict();
+        $send($refund)->assertOk();
+        $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_refund','status'=>'reviewed','deliveries'=>3]);
+        $this->assertNotNull(Payment::sole()->paid_at);
         $this->travel(31)->days();
-        $this->assertEquals(2,\App\Models\WebhookEvent::pruneProcessed());
+        $this->assertEquals(3,\App\Models\WebhookEvent::pruneProcessed());
         $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_wrong','status'=>'review']);
     }
 
@@ -112,7 +138,9 @@ final class WorkTest extends TestCase
 
     private function offer(): array
     {
+        $project = $this->owner->projects()->first() ?? $this->owner->projects()->create(['title'=>'Inventory integration']);
         return [
+            'project_id'=>$project->id,
             'user_id' => $this->owner->id, 'title' => 'Inventory integration', 'scope' => 'Add catalog import.',
             'amount' => '400.01', 'terms' => 'Deposit then balance on completion.',
             'due_date' => today()->addWeek()->toDateString(), 'request_id' => (string) Str::uuid(),
@@ -170,6 +198,7 @@ final class WorkTest extends TestCase
         $this->assertSame(2001, $estimate->lines[1]['subtotal_cents']);
         $this->assertArrayNotHasKey('tax_note', $estimate->lines[0]);
         $this->actingAs($this->owner)->post("/work/estimates/$estimate->id/decision", ['decision'=>'accepted']);
+        $this->convertLinked($estimate->id);
         $path = '/work/projects/'.Project::sole()->id.'/payments';
         $bill = ['lines'=>$lines, 'amount'=>'120.01'] + $this->invoice();
         $this->actingAs($this->admin)->post($path, $bill)->assertSessionHasNoErrors();
@@ -204,12 +233,91 @@ final class WorkTest extends TestCase
         $this->assertDatabaseCount('estimates', 0);
     }
 
+    public function test_estimate_drafts_are_private_versioned_and_removed_when_sent(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $data = ['title'=>'Confidential draft proposal','version'=>0] + $this->offer();
+        unset($data['project_id']);
+        $url = '/work/estimates/drafts';
+        $this->actingAs($this->owner)->post($url,$data)->assertForbidden();
+        $this->actingAs($this->admin)->post($url,$data)->assertSessionHasNoErrors();
+        $id = DB::table('estimate_drafts')->sole()->id;
+        $this->get('/work/estimates/create?draft='.$id)->assertOk()->assertSee($data['title']);
+        $this->actingAs($this->owner)->get('/work/estimates/create?draft='.$id)->assertForbidden();
+        $this->get('/work?view=estimates')->assertDontSee($data['title']);
+        Event::assertNotDispatched(WorkChanged::class);
+        $this->actingAs($this->admin)->post($url,$data)->assertSessionHasErrors('version');
+        $data['version']=1;
+        $data['title']='Revised title';
+        $this->post($url,$data)->assertSessionHasNoErrors();
+        $this->post('/work/estimates',$data)->assertSessionHasErrors('version');
+        $data['version']=2;
+        $this->post('/work/estimates',$data)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('estimate_drafts',0);
+        $this->assertDatabaseHas('estimates',['title'=>$data['title'],'status'=>'pending']);
+        $this->post($url,$data)->assertSessionHasErrors('request_id');
+    }
+
+    private function convertLinked(int $id): void
+    {
+        $this->actingAs($this->admin)->post("/work/estimates/$id/convert", ['project_id'=>Estimate::findOrFail($id)->project_id])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->actingAs($this->owner);
+    }
+
+    public function test_conversion_is_admin_only_transactional_and_preserves_accepted_content(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $data = $this->offer();
+        unset($data['project_id']);
+        $this->actingAs($this->admin)->post('/work/estimates',$data)->assertSessionHasNoErrors();
+        $offer = Estimate::sole();
+        $this->assertNull($offer->project_id);
+        $url = "/work/estimates/$offer->id";
+        $new = ['title'=>'Store launch','description'=>'Launch phase'];
+        $this->post("$url/convert",$new)->assertSessionHasErrors('estimate');
+        $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
+        $this->actingAs($this->owner)->post("$url/decision",['decision'=>'accepted'])->assertSessionHasNoErrors();
+        $approved = $offer->refresh()->only(['decided_at','amount_cents','title','terms','scope']);
+        $this->post("$url/convert",$new)->assertForbidden();
+        $this->actingAs($this->admin)->get('/admin/estimates?awaiting=1')->assertSee($offer->title);
+        $this->post("$url/convert",$new)->assertSessionHasNoErrors();
+        $this->assertSame($approved,$offer->refresh()->only(array_keys($approved)));
+        $this->assertSame('converted',$offer->status);
+        $this->assertSame('Launch phase',$offer->project->description);
+        $this->post("$url/convert",$new)->assertSessionHasErrors('estimate');
+        $this->assertDatabaseCount('project_tasks',1);
+        $this->assertDatabaseHas('project_tasks',['estimate_id'=>$offer->id,'project_id'=>$offer->project_id,'amount_cents'=>40001]);
+    }
+
+    public function test_existing_project_must_be_open_and_owned_by_customer(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $data = $this->offer();
+        $open = $data['project_id'];
+        unset($data['project_id']);
+        $this->actingAs($this->admin)->post('/work/estimates',$data)->assertSessionHasNoErrors();
+        $url = '/work/estimates/'.Estimate::sole()->id;
+        $this->actingAs($this->owner)->post("$url/decision",['decision'=>'accepted']);
+        $this->actingAs($this->admin);
+        foreach (['completed','cancelled','foreign'] as $status) {
+            $other = ($status==='foreign'?User::factory()->create():$this->owner)->projects()->create(['title'=>'Unavailable']);
+            if ($status !== 'foreign') $other->forceFill(['status'=>$status])->save();
+            $this->post("$url/convert",['project_id'=>$other->id])->assertSessionHasErrors('project_id');
+        }
+        $this->get($url)->assertDontSee('Unavailable');
+        $this->assertDatabaseCount('project_tasks',0);
+        $this->post("$url/convert",['project_id'=>$open])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('project_tasks',['project_id'=>$open]);
+    }
+
     private function acceptOffer(): Project
     {
         $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
         $id = Estimate::sole()->id;
         $this->actingAs($this->owner)->post("/work/estimates/$id/decision", ['decision' => 'accepted'])->assertRedirect('/work?view=estimates&project='.Project::sole()->id);
 
+        $this->convertLinked($id);
         return Project::sole();
     }
 
@@ -248,6 +356,7 @@ final class WorkTest extends TestCase
             $this->assertEquals($index === 2 ? 40001 : 0, $project->remainingCents());
             $id = $project->estimates()->where('status','pending')->sole()->id;
             $this->actingAs($this->owner)->post("/work/estimates/$id/decision", compact('decision'))->assertSessionHasNoErrors();
+            if ($decision === 'accepted') $this->convertLinked($id);
         }
         $this->assertDatabaseCount('projects', 1);
         $this->assertSame(3, $project->estimates()->count());
@@ -366,8 +475,9 @@ final class WorkTest extends TestCase
         $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'estimate_sent']);
         $replacement = Estimate::where('status', 'pending')->sole();
         $this->actingAs($this->owner)->post("/work/estimates/$replacement->id/decision", ['decision' => 'accepted'])->assertRedirect('/work?view=estimates&project='.$replacement->project_id);
+        $this->convertLinked($replacement->id);
         $this->assertDatabaseHas('inquiries', ['id' => $id, 'status' => 'converted']);
-        $this->assertSame(4, DB::table('inquiry_history')->where('inquiry_id', $id)->count());
+        $this->assertSame(5, DB::table('inquiry_history')->where('inquiry_id', $id)->count());
     }
 
     public function test_invoices_require_a_unique_hosted_url_and_cannot_exceed_unbilled_amount(): void

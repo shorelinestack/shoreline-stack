@@ -32,6 +32,82 @@ class InquiryTest extends TestCase
         $this->url = '/admin/inquiries/'.$this->id;
     }
 
+    public function test_guest_estimate_creates_customer_only_and_requires_explicit_link_for_matches(): void
+    {
+        $this->actingAs($this->admin);
+        $url = "/work/inquiries/$this->id/estimate";
+        $data = ['create_customer'=>true];
+        $existing = User::factory()->create(['email'=>'alex@example.test']);
+        $this->post($url, $data)->assertSessionHasErrors('user_id');
+        $this->assertDatabaseMissing('projects', ['user_id'=>$existing->id]);
+        DB::table('inquiries')->where('id',$this->id)->update(['email'=>'new@example.test','status'=>'archived']);
+        $this->post($url, $data)->assertSessionHasErrors('inquiry');
+        $this->assertDatabaseMissing('users', ['email'=>'new@example.test']);
+        DB::table('inquiries')->where('id',$this->id)->update(['status'=>'new']);
+        $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
+        $customer = User::where('email','new@example.test')->sole();
+        $this->assertSame('Alex Lee', $customer->name);
+        $this->assertFalse((bool) $customer->is_admin);
+        $this->assertNull($customer->email_verified_at);
+        $this->post($url, $data)->assertSessionHasErrors('user_id');
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'user_id'=>$customer->id,'project_id'=>null]);
+        $this->assertDatabaseCount('estimates', 0);
+    }
+
+    public function test_begin_estimate_defers_project_creation_on_retry(): void
+    {
+        $owner = User::factory()->create(['name'=>'Robin Sample']);
+        DB::table('inquiries')->where('id',$this->id)->update(['user_id'=>$owner->id]);
+        $url = "/work/inquiries/$this->id/estimate";
+        $data = ['user_id'=>$owner->id];
+        $this->actingAs($owner)->post($url, $data)->assertForbidden();
+        $this->actingAs($this->admin)->post($url, ['user_id'=>User::factory()->create()->id])->assertNotFound();
+        $this->post($url, $data)->assertRedirect();
+        $this->post($url, $data)->assertRedirect(route('estimates.create', [
+            'customer'=>$owner->id, 'inquiry'=>$this->id,
+        ]));
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'project_id'=>null,'status'=>'estimating']);
+        $this->assertDatabaseCount('projects', 0);
+        $this->assertDatabaseCount('estimates', 0);
+        $this->assertDatabaseCount('inquiry_history', 1);
+    }
+
+    public function test_only_admins_can_remove_notes_from_the_correct_inquiry(): void
+    {
+        $payload = ['request_id'=>(string) Str::uuid(), 'body'=>'Delete this private text'];
+        $this->actingAs($this->admin)->post("$this->url/notes", $payload)->assertRedirect();
+        $id = DB::table('inquiry_history')->sole()->id;
+        $path = "$this->url/notes/$id";
+        $this->actingAs(User::factory()->create())->delete($path)->assertForbidden();
+        $this->actingAs($this->admin);
+        $other = DB::table('inquiries')->insertGetId(['name'=>'Test','email'=>'other@example.test','type'=>'quote','message'=>'Other','created_at'=>now(),'updated_at'=>now()]);
+        $this->delete("/admin/inquiries/$other/notes/$id")->assertNotFound();
+        $this->delete($path)->assertRedirect($this->url);
+        $this->assertDatabaseMissing('inquiry_history', ['body'=>$payload['body']]);
+        $audit = DB::table('inquiry_history')->sole();
+        $this->assertSame($this->admin->id, $audit->author_id);
+        $this->assertSame('activity', $audit->type);
+        $this->get($this->url)->assertInertia(fn (Assert $page) => $page->has('history', 0));
+        $this->delete("$this->url/notes/$audit->id")->assertNotFound();
+        $this->post("$this->url/notes", $payload)->assertSessionHasErrors('body');
+        $this->assertDatabaseMissing('inquiry_history', ['body'=>$payload['body']]);
+        $this->delete("$this->url/notes/original")->assertRedirect($this->url);
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id, 'admin_notes'=>null]);
+    }
+
+    public function test_employee_assignment_is_separate_from_customer_and_restricted_to_active_admins(): void
+    {
+        $customer = User::factory()->create();
+        $inactive = User::factory()->create(['is_admin'=>true, 'is_active'=>false]);
+        $this->actingAs($this->admin);
+        foreach ([$customer, $inactive] as $invalid) {
+            $this->patch($this->url, ['employee_id'=>$invalid->id, 'status'=>'new'])->assertSessionHasErrors('employee_id');
+        }
+        $this->patch($this->url, ['employee_id'=>$this->admin->id, 'status'=>'contacted'])->assertRedirect();
+        $this->assertDatabaseHas('inquiries', ['id'=>$this->id,'user_id'=>null,'employee_id'=>$this->admin->id,'status'=>'contacted']);
+        $this->assertStringContainsString('Employee changed from unassigned to '.$this->admin->name, DB::table('inquiry_history')->where('inquiry_id',$this->id)->value('body'));
+    }
+
     public function test_multiple_inquiries_share_one_project_without_creating_estimates(): void
     {
         $owner = User::factory()->create();

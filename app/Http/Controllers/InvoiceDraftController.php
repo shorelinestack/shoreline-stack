@@ -22,7 +22,7 @@ class InvoiceDraftController extends Controller
     {
         $p = Project::findOrFail($project);
         return response()->json(['data'=>['id'=>$p->id,'title'=>$p->title,
-            'estimates'=>$p->estimates()->where('status','accepted')->get(['id','title','amount_cents']),
+            'estimates'=>$p->estimates()->where('status','converted')->get(['id','title','amount_cents']),
             'remaining_cents'=>$p->remainingCents(), 'status'=>$p->status]]);
     }
 

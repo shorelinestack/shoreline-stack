@@ -71,6 +71,8 @@ Route::post('/requests', function(Request $request){
         }
         $data['preferred_at']=$when;
     }
+    $admins = DB::table('users')->where('is_admin', true)->where('is_active', true)->limit(2)->pluck('id');
+    $data['employee_id'] = $admins->count() === 1 ? $admins->first() : null;
     $id = DB::table('inquiries')->insertGetId($data+['user_id'=>Auth::id(),'created_at'=>now(),'updated_at'=>now()]);
     app(\App\Services\StudioMail::class)->inquiry($id, $data['email']);
     return redirect(Auth::check() ? '/requests' : '/contact')->with('received',$data['type'])->with('reference', sprintf('INQ-%05d', $id));

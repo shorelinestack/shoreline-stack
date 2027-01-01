@@ -1,8 +1,14 @@
 <script setup>
+import RecordTable from './RecordTable.vue'
+import {computed} from 'vue'
+import {usePage} from '@inertiajs/vue3'
 import {Head, Link} from '@inertiajs/vue3'
 import Forms from './Forms.vue'
-defineProps(['requests','creating','received','reference'])
+const props=defineProps(['requests','creating','received','reference'])
 const dateText = value => new Date(value.replace(' ', 'T')+'Z').toLocaleString()
+const page=usePage()
+const selected=computed(()=>props.requests.find(r=>String(r.id)===new URL(page.url,location.origin).searchParams.get('id')))
+const rows=computed(()=>props.requests.map(r=>({href:'/requests?id='+r.id,cells:['INQ-'+String(r.id).padStart(5,'0'),r.type.replaceAll('_',' '),r.status.replaceAll('_',' '),dateText(r.created_at)]})))
 </script>
 
 <template>
@@ -22,7 +28,9 @@ const dateText = value => new Date(value.replace(' ', 'T')+'Z').toLocaleString()
       <p v-if="received==='consultation'">Your time is pending confirmation. We’ll email you to confirm.</p>
     </div>
     <p v-if="!requests.length">Requests you submit while signed in will appear here.</p>
-    <article v-for="r in requests" :key="r.id" class="panel my-4 break-words">
+    <RecordTable v-if="!selected && requests.length" title="Requests" :columns="['Request','Type','Status','Submitted']" :rows="rows" />
+    <Link v-if="selected" href="/requests">← Back to requests</Link>
+    <article v-for="r in selected?[selected]:[]" :key="r.id" class="panel my-4 break-words">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <strong class="capitalize">INQ-{{String(r.id).padStart(5,'0')}} · {{r.type}}</strong>
         <span class="font-semibold">{{r.status}}</span>
