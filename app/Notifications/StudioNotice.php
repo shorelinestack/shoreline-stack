@@ -11,6 +11,7 @@ final class StudioNotice extends Notification
         public readonly string $subject,
         public readonly string $message,
         public readonly string $path,
+        public readonly bool $staff = false,
     ) {}
 
     public function via(object $notifiable): array
@@ -23,6 +24,6 @@ final class StudioNotice extends Notification
         return (new MailMessage)
             ->subject($this->subject)
             ->line($this->message)
-            ->action('Open Shoreline Stack', rtrim(config('app.url'), '/').$this->path);
+            ->action('Open Shoreline Stack', \App\Support\PreviewTabs::base($this->staff).$this->path);
     }
 }

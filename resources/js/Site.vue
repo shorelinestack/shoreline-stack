@@ -1,4 +1,5 @@
 <script setup>
+import PreviewTabs from './PreviewTabs.vue'
 import { ref,computed } from 'vue'
 import { Head,Link } from '@inertiajs/vue3'
 import { CalendarDays,ArrowRight,Globe2,ShieldCheck,Tags,Handshake,Award,CodeXml,PanelsTopLeft,Wrench,Workflow,Server,MessagesSquare,Menu,X,Check,GitBranch } from 'lucide-vue-next'
@@ -35,6 +36,7 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <a class="brand" href="/"><span v-html="logo"></span>Shoreline<span>Stack</span></a>
 <nav :class="{open:menu}" @click="menu=false"><Link v-for="(label,key) in nav" :href="key==='home'?'/':'/'+key" :aria-current="(section===key || (project && key==='portfolio'))?'page':undefined">{{label}}</Link></nav>
 <div class="flex items-center gap-3">
+<PreviewTabs/>
 <select id="appearance" aria-label="Color mode" :value="appearance.mode" @change="appearance.select($event.target.value)"><option value="system">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
 <Link v-if="inquiryOnly && !member" class="btn small" href="/portal">Client Portal</Link>
 <Link v-else-if="existingOnly && !member" class="btn small" href="/login">Sign in</Link>

@@ -48,7 +48,7 @@ final class StudioMail
     public function send(string $email, string $subject, string $message, string $path): void
     {
         try {
-            Notification::route('mail', $email)->notify(new StudioNotice($subject, $message, $path));
+            Notification::route('mail', $email)->notify(new StudioNotice($subject, $message, $path, strcasecmp($email, config('mail.studio')) === 0));
         } catch (\Throwable $exception) {
             // A notification failure must not prompt a duplicate submission.
             Log::error('Studio notification failed', ['subject' => $subject, 'exception_type' => $exception::class]);
