@@ -5,7 +5,7 @@
     "type": "module",
     "scripts": {
         "test": "npm run build && node ops/php-tests.mjs && npm run test:browser",
-        "test:browser": "playwright test",
+        "test:browser": "playwright test sessions.spec.js && playwright test --grep-invert sessions.spec.js",
         "stripe:listen": "node ops/stripe-listen.mjs",
         "staging": "node ops/staging.mjs",
         "staging:admin": "node ops/staging.mjs --admin-only",
