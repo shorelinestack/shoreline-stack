@@ -15,7 +15,7 @@ class Estimate extends Model
 
     public function canRevise(): bool
     {
-        if ($this->status !== 'declined') return false;
+        if (!in_array($this->status, ['declined', 'needs_revision'], true)) return false;
         $later = self::where('user_id', $this->user_id)->where('id','>', $this->id);
         if ($this->project_id) {
             return !in_array($this->project->status,['completed','cancelled'],true) && !$later->where('project_id', $this->project_id)->exists();

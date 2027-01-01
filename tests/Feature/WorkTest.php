@@ -103,6 +103,34 @@ final class WorkTest extends TestCase
         $this->assertDatabaseHas('webhook_events',['event_id'=>'evt_wrong','status'=>'review']);
     }
 
+    public function test_customer_can_request_a_revision_without_declining_or_changing_the_quote(): void
+    {
+        $this->actingAs($this->admin)->post('/work/estimates', $this->offer())->assertSessionHasNoErrors();
+        Event::fake([WorkChanged::class]);
+        $old = Estimate::sole();
+        $path = "/work/estimates/$old->id/decision";
+        $request = ['decision'=>'needs_revision','reason'=>'Please remove the import.'];
+        $this->post($path, $request)->assertForbidden();
+        $this->actingAs(User::factory()->create())->post($path, $request)->assertNotFound();
+        $this->actingAs($this->owner);
+        foreach (['  ', str_repeat('a',1001)] as $invalid) {
+            $this->post($path, ['reason'=>$invalid]+$request)->assertSessionHasErrors('reason');
+        }
+        $this->post($path, $request)->assertSessionHasNoErrors();
+        $this->post($path, $request)->assertSessionHasNoErrors();
+        Event::assertDispatchedTimes(WorkChanged::class, 1);
+        $this->assertTrue($old->refresh()->canRevise());
+        $this->assertEmpty($old->declines);
+        foreach (['accepted','reconsider','declined'] as $decision) {
+            $this->post($path, compact('decision'))->assertSessionHasErrors('decision');
+        }
+        $this->actingAs($this->admin)->post('/work/estimates', ['revision_of'=>$old->id,'amount'=>'300.00']+$this->offer())->assertSessionHasNoErrors();
+        $this->assertSame('revised', $old->refresh()->status);
+        $this->assertSame(40001, $old->amount_cents);
+        $this->assertSame($request['reason'], $old->change_request);
+        $this->assertSame('pending', Estimate::where('revision_of',$old->id)->sole()->status);
+    }
+
     public function test_reconsideration_preserves_feedback_and_revisions_supersede_declines(): void
     {
         Event::fake([WorkChanged::class]);
