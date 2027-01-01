@@ -32,7 +32,7 @@ defineExpose({open})
     </div>
     <textarea id="scope-preview" rows="3" readonly aria-haspopup="dialog" :value="scope" placeholder="Click to describe the work and acceptance criteria" @click="open" @keydown.enter.prevent="open" @keydown.space.prevent="open"></textarea>
 
-    <dialog ref="editor" class="editor" aria-labelledby="scope-title">
+    <dialog ref="editor" class="scope-dialog" aria-labelledby="scope-title">
       <header class="heading">
         <h2 id="scope-title">Scope of work</h2>
         <button type="button" class="help" aria-label="Scope of work help" @click="help.showModal()"><CircleHelp :size="21"/></button>
@@ -91,7 +91,7 @@ dialog{margin:auto;padding:0;color:var(--ink);background:var(--paper);border:0;o
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgb(6 20 43 / .6)}
 :global(html:has(.scope dialog[open])){overflow:hidden}
-.editor{width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0}
+.scope-dialog{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0}
 header,footer{padding:14px clamp(16px,4vw,52px);border-bottom:1px solid var(--line);flex:none}
 footer{border-top:1px solid var(--line);border-bottom:0}
 footer .heading{margin-left:auto}
