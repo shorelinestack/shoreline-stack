@@ -420,7 +420,7 @@ function submit(form, path) {
           <article v-for="offer in openEstimates.filter(e=>matches('estimate-'+e.id))" :key="offer.id">
             <small>Estimate #{{ offer.id }} · v{{offer.current_version}} · {{ projectName(offer.project_id) }}</small>
             <div class="row"><h3>{{ offer.title }}</h3></div>
-            <EstimateSummary :offer="offer" :admin="isAdmin"/>
+            <EstimateSummary :offer="offer"/>
             <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevisit(offer)"/></div>
             <form v-if="!isAdmin && declining===offer.id" @submit.prevent="decide(offer.id, 'declined')">
               <label>Reason for declining (optional)
@@ -441,7 +441,7 @@ function submit(form, path) {
             <div v-for="offer in shownHistory" :key="offer.id" class="entry">
               <div class="row"><strong>#{{ offer.id }} · v{{offer.current_version}} · {{ offer.title }}</strong><span class="badge">{{ statusText(offer.status) }}</span></div>
               <Link v-if="isAdmin && offer.status==='accepted'" class="btn small" :href="'/work/estimates/'+offer.id">Convert estimate</Link>
-              <EstimateSummary :offer="offer" :admin="isAdmin"/>
+              <EstimateSummary :offer="offer"/>
               <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevisit(offer)"/></div>
               <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>
               <div v-if="canRevisit(offer)" class="actions">
