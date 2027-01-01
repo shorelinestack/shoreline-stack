@@ -210,10 +210,10 @@ final class ProjectWorkflow
             if ($restore && (!isset($source) || $restore >= $source->current_version || !$source->versions()->where('version',$restore)->exists())) {
                 throw ValidationException::withMessages(['decision'=>'Select a previous version of this estimate.']);
             }
+            if (isset($source)) $source->assertVersion((int)($data['base_version'] ?? 1));
             unset($data['revision_of'],$data['base_version']);
             $data['lines'] = ServiceLines::snapshot($data['lines']);
             if (isset($source)) {
-                $source->assertVersion((int)($data['base_version'] ?? 1));
                 $source->activeVersion();
                 $estimate = $source;
                 $estimate->fill($data);
