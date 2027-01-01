@@ -24,6 +24,7 @@ footer{margin-top:60px;border-top:1px solid #cedade;padding-top:12px}
 <body>
 @php
     $money = fn ($cents) => '$'.number_format($cents/100,2);
+    $itemSavings = 0;
     $paid = !$covered && $invoice->paid_at;
     $tax = $invoice->tax_cents ?? 0;
     $gross = $invoice->gross_cents ?? ($invoice->amount_cents - $tax);
@@ -40,15 +41,27 @@ Project #{{ $project->id }} · {{ $project->title }} @if($invoice->estimate_id) 
 @if($line['warranty'] ?? false)<small>Warranty work</small>@endif</td>
 <td>{{ $line['quantity'] }} {{ $line['unit'] }}</td><td>{{ $money($line['rate_cents']) }}</td>
 <td>{{ $money($line['value_cents'] ?? $line['subtotal_cents']) }}</td></tr>
+@php($itemTotal = 0)
+@foreach($line['discounts'] ?? [] as $discount)
+@continue($discount['scope'] !== 'item')
+@php($itemTotal += $discount['amount_cents'])
+<tr><td colspan="3">{{ $discount['description'] }} @if($discount['type']==='percent')({{ $discount['value'] }}%)@endif</td><td>−{{ $money($discount['amount_cents']) }}</td></tr>
+@endforeach
+@if($itemTotal)
+@php($itemSavings += $itemTotal)
+<tr><th colspan="3">Adjusted line total</th><td>{{ $money(($line['value_cents'] ?? $line['subtotal_cents']) - $itemTotal) }}</td></tr>
+@endif
 @empty
 <tr><td colspan="3">{{ $invoice->label }}</td><td>{{ $money($gross) }}</td></tr>
 @endforelse
 </tbody></table>
 <dl>
 <div><dt>Service value</dt><dd>{{ $money($gross) }}</dd></div>
+@if($itemSavings)<div><dt>After item discounts</dt><dd>{{ $money($gross - $itemSavings) }}</dd></div>@endif
 @foreach($invoice->lines ?? [] as $line)
 @foreach($line['discounts'] ?? [] as $discount)
-<div><dt>{{ $discount['description'] }} @if($discount['scope']==='item') · {{ $line['name'] }} @endif</dt><dd>−{{ $money($discount['amount_cents']) }}</dd></div>
+@continue($discount['scope']==='item')
+<div><dt>{{ $discount['description'] }} @if($discount['type']==='percent')({{ $discount['value'] }}%)@endif @if($discount['scope']==='estimate') · Estimate #{{ $line['estimate_id'] }} @endif</dt><dd>−{{ $money($discount['amount_cents']) }}</dd></div>
 @endforeach
 @endforeach
 @if($invoice->warranty_cents)<div><dt>90-day warranty credit</dt><dd>−{{ $money($invoice->warranty_cents) }}</dd></div>@endif

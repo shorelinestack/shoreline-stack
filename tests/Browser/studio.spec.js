@@ -328,6 +328,11 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await addLine(payment,0,'DEV-HOUR',1.25)
   await payment.locator('[name="lines.0.warranty"]').check()
   await addLine(payment,1,'FIX-SMALL',1)
+  const repair=payment.locator('fieldset').filter({has:admin.locator('[name="lines.1.quantity"]')}).last()
+  await repair.getByRole('button',{name:/Add item discount/}).click()
+  await repair.getByPlaceholder('Customer-facing reason').fill('Repeat customer')
+  await repair.locator('.entry select').selectOption('fixed')
+  await repair.getByLabel('Value',{exact:true}).fill('5')
   await fill(payment,{credit_label:'Courtesy repair'})
   await click(admin,'Apply full credit')
   await click(admin,'Save draft')
@@ -340,9 +345,13 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await page.goto('/work?view=invoices')
   await page.getByRole('link',{name:/SS-NC-/}).click()
   const receipt=page.getByTestId('warranty-invoices')
-  for (const value of ['1.25 hours','$87.50','90-day warranty credit','−$62.50','Courtesy repair','−$25.00','$0.00']) {
+  for (const value of ['1.25 hours','$87.50','$82.50','90-day warranty credit','−$62.50','Repeat customer','−$5.00','Adjusted line total · $20.00','Courtesy repair','−$20.00','$0.00']) {
     await expect(receipt).toContainText(value)
   }
+  await expect(receipt.getByText(/Repeat customer/)).toHaveCount(1)
+  await page.setViewportSize({width:390,height:844})
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.setViewportSize({width:1280,height:800})
   await expect(receipt.getByRole('link',{name:'Pay invoice'})).toHaveCount(0)
   const printable=await page.request.get(await receipt.getByRole('link',{name:/Print invoice/}).getAttribute('href'))
   expect(printable.status()).toBe(200)
@@ -370,7 +379,10 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   for (const section of ['Customers','Service catalog','Estimates','Projects','Invoices','Payments','Settings','My profile','Dashboard']) {
     await menu.getByRole('link',{name:section,exact:true}).click()
     await expect(menu.locator('[aria-current="page"]')).toHaveAttribute('aria-label',section)
-    if (section==='Invoices') await expect(admin.locator('main')).toContainText('Value covered · $87.50')
+    if (section==='Invoices') {
+      await expect(admin.locator('main')).toContainText('Value covered · $82.50')
+      await expect(admin.locator('main')).toContainText('Service value $87.50 · Covered $82.50')
+    }
     if (section==='Payments') await expect(admin.locator('main')).toContainText('$150.00')
   }
   await admin.setViewportSize({width:390,height:844})

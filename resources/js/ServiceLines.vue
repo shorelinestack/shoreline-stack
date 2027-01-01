@@ -166,7 +166,7 @@ function select(line, value) {
       <strong class="subtotal"><span v-if="!invoice">Total</span>{{lineValue(line) == null ? '—' : usd.format(lineValue(line)/100)}}</strong>
       <small v-if="line.warranty && lineValue(line)">Covered value {{usd.format(lineValue(line)/100)}} · {{line.quantity}} {{line.quantity === 1 ? 'hour' : 'hours'}} · $0.00 due</small>
       <DiscountEditor :line="line" scope="item" label="Item discount"/>
-      <div v-if="!invoice && itemTotals[index]" class="spread"><strong>Adjusted line total</strong><strong>{{itemTotals[index]}}</strong></div>
+      <div v-if="itemTotals[index]" class="spread"><strong>Adjusted line total</strong><strong>{{itemTotals[index]}}</strong></div>
       <DiscountEditor :line="line" scope="estimate" :label="'Estimate #'+line.estimate_id+' discount'"/>
     </fieldset>
     </section>
