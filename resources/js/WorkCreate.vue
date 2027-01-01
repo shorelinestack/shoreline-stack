@@ -67,7 +67,7 @@ function toggleCustomer() {
 </script>
 <template>
   <Head :title="title+' | Shoreline Stack'" />
-  <main class="wrap py-10">
+  <main class="wrap py-10" :class="{sheet:mode==='estimate'}">
     <Link :href="back">← {{ inquiry ? 'Back to inquiry' : mode==='estimate' ? 'All estimates' : 'All projects' }}</Link>
     <h1>{{ title }}</h1>
     <section v-if="source" class="context">
@@ -231,4 +231,17 @@ form{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 label,select{min-width:0;max-width:100%}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px}
 [role=status]{color:var(--sea);margin-bottom:16px}
+.sheet{container-type:inline-size}
+main.sheet{max-width:1060px}
+.sheet form[data-testid=estimate-form]{gap:0;background:var(--paper);border:1px solid var(--line);border-radius:15px}
+.sheet form[data-testid=estimate-form] :deep(.block){border:0;border-radius:0;border-bottom:1px solid var(--line);padding:18px;background:transparent}
+.sheet :deep(.service-lines.sections){gap:0}
+.sheet .estimate-actions,.sheet [role=alert]{padding:16px}
+@container(min-width:800px){
+  .sheet form[data-testid=estimate-form] :deep(.block){position:relative;padding-left:210px;background:linear-gradient(to right,var(--wash) 188px,var(--line) 188px,var(--line) 189px,transparent 189px)}
+  .sheet form[data-testid=estimate-form] :deep(.block h2),.sheet .block>h2{position:absolute;left:18px;top:20px;width:158px;font-size:1rem}
+  .sheet form[data-testid=estimate-form] :deep(.block summary){font-size:1rem;margin-left:-192px;min-height:26px}
+  .sheet form[data-testid=estimate-form] :deep(.block[open] summary){float:left;width:165px}
+  .sheet :deep(.block>.spread){justify-content:flex-end}
+}
 </style>

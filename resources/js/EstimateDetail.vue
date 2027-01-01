@@ -40,9 +40,7 @@ function convert(){
         <span class="badge">{{offer.status==='accepted' && isAdmin?'Accepted — Awaiting Conversion':offer.status==='needs_revision'?'Changes requested':offer.status}}</span>
       </div>
       <h1>{{offer.title}}</h1>
-      <strong>{{(offer.amount_cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})}} before tax · Target {{offer.due_date}}</strong>
-      <h2>Scope of work</h2><p>{{offer.scope}}</p>
-      <EstimateSummary :offer="offer"/>
+      <EstimateSummary :offer="offer" :admin="isAdmin"/>
       <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevise"/></div>
       <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>
       <div v-for="error in decision.errors" role="alert">{{error}}</div>

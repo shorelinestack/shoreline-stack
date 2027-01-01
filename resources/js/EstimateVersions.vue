@@ -12,7 +12,6 @@ const url=v=>'/work/estimates/create?customer='+props.offer.user_id+'&revision='
     <header><strong>Estimate #{{offer.id}} · Version history</strong><button class="btn small secondary" @click="dialog.close()">Close</button></header>
     <details v-for="v in [...(offer.versions??[])].reverse()" :key="v.version">
       <summary>v{{v.version}} · {{v.version===offer.current_version?'Current':'Superseded'}} · {{v.snapshot.title}}</summary>
-      <p>{{v.snapshot.scope}}</p>
       <EstimateSummary :offer="v.snapshot"/>
       <p v-if="v.change_request">Requested changes · {{v.change_request}}</p>
       <p v-for="entry in v.declines">Declined · {{entry.reason || 'No reason provided'}}</p>
