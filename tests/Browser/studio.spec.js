@@ -97,7 +97,7 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   const editTab = name=>admin.getByRole('tab',{name,exact:true}).click()
   await editTab('Requirements')
   for (const [label,field] of [['Customer requirements','requirements'],['Potential blockers','blockers']]) {
-    await admin.getByRole('button',{name:'Edit full screen · '+label}).click()
+    await admin.getByRole('button',{name:'Expand editor · '+label}).click()
     const dialog=admin.getByRole('dialog',{name:label})
     await dialog.getByRole('textbox').fill('Test '+field)
     await dialog.getByText('Save '+field).click()
@@ -478,7 +478,7 @@ test('guest inquiry becomes a customer with a simulated reply and archive histor
   await expect(editor.getByRole('textbox')).toHaveValue('Draft requirements')
   await editor.getByRole('button',{name:'Cancel'}).click()
   await expect(preview).toHaveValue('Automate warehouse exports')
-  await page.getByRole('button',{name:'Edit full screen'}).click()
+  await page.getByRole('button',{name:'Expand editor'}).click()
   await editor.getByRole('textbox').fill('Updated scope')
   await editor.getByRole('button',{name:'Save scope'}).click()
   await expect(preview).toHaveValue('Updated scope')

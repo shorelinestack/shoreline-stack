@@ -31,7 +31,7 @@ defineExpose({open})
         <label :for="field+'-preview'">{{label}}</label>
         <button v-if="!optional" type="button" class="help" aria-label="Scope of work help" @click="help.showModal()"><CircleHelp :size="18"/></button>
       </div>
-      <button type="button" class="expand" :aria-label="optional?'Edit full screen · '+label:'Edit full screen'" aria-haspopup="dialog" @click="open"><Maximize2 :size="15"/> Edit full screen</button>
+      <button type="button" class="expand" :aria-label="optional?'Expand editor · '+label:'Expand editor'" aria-haspopup="dialog" @click="open"><Maximize2 :size="15"/> Expand editor</button>
     </div>
     <textarea v-if="optional" :id="field+'-preview'" v-model="scope" rows="4" maxlength="4000" :placeholder="placeholder"></textarea>
     <textarea v-else id="scope-preview" rows="3" readonly aria-haspopup="dialog" :value="scope" placeholder="Click to describe the work and acceptance criteria" @click="open" @keydown.enter.prevent="open" @keydown.space.prevent="open"></textarea>
@@ -96,13 +96,13 @@ dialog{margin:auto;padding:0;color:var(--ink);background:var(--paper);border:0;o
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgb(6 20 43 / .6)}
 :global(html:has(.scope dialog[open])){overflow:hidden}
-.scope-dialog{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0}
-header,footer{padding:14px clamp(16px,4vw,52px);border-bottom:1px solid var(--line);flex:none}
+.scope-dialog{position:fixed;inset:0;width:min(1100px,94vw);max-width:none;height:min(840px,86dvh);max-height:none;border-radius:16px;box-shadow:0 24px 70px rgb(6 20 43 / .25)}
+header,footer{padding:14px clamp(14px,3vw,28px);border-bottom:1px solid var(--line);flex:none}
 footer{border-top:1px solid var(--line);border-bottom:0}
 footer .heading{margin-left:auto}
-h2{font-size:clamp(18px,3vw,24px);font-weight:750}
+h2{margin:0;font-size:clamp(18px,3vw,24px);font-weight:750}
 .writing{display:flex;flex-direction:column;width:min(100%,1050px);margin:auto;flex:1;min-height:0;padding:clamp(12px,3vw,32px);gap:12px}
-.writing p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;font-weight:650}
+.writing p{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none;font-weight:650}
 .writing textarea{flex:1;min-height:0;resize:none;font-size:17px;line-height:1.7;padding:clamp(14px,3vw,30px)}
 .guide{width:min(680px,94vw);max-height:90dvh;border-radius:16px}
 .guide header,.guide-body{padding:18px 22px}
