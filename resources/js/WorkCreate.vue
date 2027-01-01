@@ -2,6 +2,7 @@
 import {ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
 import RecordTable from './RecordTable.vue'
+import ProjectTemplatePicker from './ProjectTemplatePicker.vue'
 import MilestoneFields from './MilestoneFields.vue'
 import ScopeEditor from './ScopeEditor.vue'
 import {preset,copyDiscounts} from './discounts'
@@ -202,6 +203,7 @@ function toggleCustomer() {
           </div>
           <section class="block" role="tabpanel" id="edit-panel-0" aria-labelledby="edit-tab-0" data-step="0" v-show="active===0">
             <h2>Estimate</h2>
+            <ProjectTemplatePicker :form="estimate"/>
             <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
             <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
             <label>Estimated start<input name="estimated_start" type="date" v-model="estimate.estimated_start"></label>
