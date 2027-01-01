@@ -104,7 +104,7 @@ function select(line, value) {
     </div>
     <small v-if="!form.lines.length">Enter one amount below or add services to calculate it.</small>
     <small v-else>Rates apply only to this document. Remove all services to enter a single amount.</small>
-    <fieldset v-for="(line,index) in form.lines" :key="index" :disabled="form.processing">
+    <fieldset :class="{compact:!invoice}" v-for="(line,index) in form.lines" :key="index" :disabled="form.processing">
       <legend class="sr-only">Service {{index+1}}</legend>
       <div class="spread">
         <strong>Item {{index+1}}</strong>
@@ -117,7 +117,7 @@ function select(line, value) {
           <option v-for="e in estimates" :key="e.id" :value="e.id">#{{e.id}} · {{e.title}}</option>
         </select>
       </label>
-      <label>Service
+      <label class="service">Service
         <select :name="'lines.'+index+'.service_id'" :value="line.service_id" required @change="select(line,$event.target.value)">
           <option disabled value="">Choose a service</option>
           <option v-for="item in catalog" :key="item.id" :value="item.id">{{ item.code }} · {{ item.name }}</option>
@@ -125,23 +125,23 @@ function select(line, value) {
       </label>
       <small v-if="line.service_id && !services.has(line.service_id)" role="alert">Choose an active service.</small>
       <div class="numbers">
-        <label>{{ unitLabels[services.get(line.service_id)?.unit] || 'Quantity' }}
-          <input type="number" :min="hourly(line)?'0.01':'1'" max="999" :step="hourly(line)?'0.01':'1'" required :name="'lines.'+index+'.quantity'" v-model.number="line.quantity">
-        </label>
         <label>Unit price (USD)
           <input :name="'lines.'+index+'.rate'" v-model.trim="line.rate" inputmode="decimal" required
                  pattern="(?!0+(?:[.]0+)?$)[0-9]{1,8}(?:[.][0-9]{1,2})?" title="Enter a positive USD price with up to two decimal places." placeholder="0.00">
+        </label>
+        <label>{{ unitLabels[services.get(line.service_id)?.unit] || 'Quantity' }}
+          <input type="number" :min="hourly(line)?'0.01':'1'" max="999" :step="hourly(line)?'0.01':'1'" required :name="'lines.'+index+'.quantity'" v-model.number="line.quantity">
         </label>
       </div>
       <label v-if="invoice && hourly(line)" class="warranty">
         <input type="checkbox" style="width:auto;margin:0" :name="'lines.'+index+'.warranty'" v-model="line.warranty" @change="emit('changed')">
         90-day warranty
       </label>
-      <label>Customer description (optional)
+      <label class="description">{{invoice ? 'Customer description (optional)' : 'Description'}}
         <input :name="'lines.'+index+'.description'" v-model="line.description" maxlength="250">
       </label>
-      <small v-if="services.get(line.service_id)?.tax_note"><b>Private tax note</b> · {{ services.get(line.service_id).tax_note }}</small>
-      <strong class="subtotal">{{lineValue(line) == null ? '—' : usd.format(lineValue(line)/100)}}</strong>
+      <small v-if="services.get(line.service_id)?.tax_note" class="tax-note"><b>Private tax note</b> · {{ services.get(line.service_id).tax_note }}</small>
+      <strong class="subtotal"><span v-if="!invoice">Total</span>{{lineValue(line) == null ? '—' : usd.format(lineValue(line)/100)}}</strong>
       <small v-if="line.warranty && lineValue(line)">Covered value {{usd.format(lineValue(line)/100)}} · {{line.quantity}} {{line.quantity === 1 ? 'hour' : 'hours'}} · $0.00 due</small>
       <DiscountEditor :line="line" scope="item" label="Item discount"/>
       <DiscountEditor :line="line" scope="estimate" :label="'Estimate #'+line.estimate_id+' discount'"/>
@@ -195,4 +195,20 @@ label,input,select{min-width:0;max-width:100%;font-size:14px}
 .subtotal{text-align:right}
 .totals{display:grid;gap:4px;font-variant-numeric:tabular-nums}
 .warranty{display:flex;align-items:center;gap:8px;cursor:pointer}
+.service-lines{container-type:inline-size}
+.compact{grid-template-columns:minmax(0,1fr) 145px 120px;align-items:end}
+.compact>*{grid-column:1/-1}
+.compact .numbers{display:contents}
+.compact .service{grid-column:1}
+.compact label input,.compact label select{height:42px;margin-top:4px}
+.compact .description{grid-column:1/3}
+.compact .subtotal{grid-column:3;align-self:center;display:grid;gap:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.compact .subtotal span{font-size:14px;font-weight:500}
+.compact .tax-note,.compact [role=alert]{order:1}
+@container (max-width:520px){
+  .compact{grid-template-columns:minmax(0,1fr) minmax(90px,0.7fr)}
+  .compact .service{grid-column:1/-1}
+  .compact .description{grid-column:1}
+  .compact .subtotal{grid-column:2}
+}
 </style>
