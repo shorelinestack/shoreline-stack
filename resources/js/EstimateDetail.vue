@@ -62,7 +62,7 @@ function convert(){
           </EstimateResponse>
       </template>
       <template v-if="canRevise">
-        <Link v-if="isAdmin" class="btn" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
+        <Link v-if="isAdmin" class="btn small justify-self-end" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
         <button v-else-if="offer.status==='declined'" class="btn"  :disabled="decision.processing" @click="decide('reconsider')">Reconsider estimate</button>
       </template>
     </section>
