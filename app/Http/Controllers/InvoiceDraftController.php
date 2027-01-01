@@ -74,7 +74,7 @@ class InvoiceDraftController extends Controller
             $draft = InvoiceDraft::lockForUpdate()->findOrFail($id);
             if ($draft->cancelled_at || $draft->version !== $request->integer('version') || $draft->payment_id ||
                 $draft->amount_cents !== 0 || !$draft->gross_cents ||
-                $draft->gross_cents != $draft->warranty_cents + $draft->credit_cents ||
+                $draft->gross_cents != $draft->warranty_cents + $draft->credit_cents + \App\Services\Discounts::total($draft->lines) ||
                 in_array($project->status, ['completed','cancelled'], true) ||
                 !DB::table('users')->where('id',$project->user_id)->where('is_active',true)->exists()) {
                 throw ValidationException::withMessages(['version'=>'Review the latest fully credited draft before recording.']);
