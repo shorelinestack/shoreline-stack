@@ -5,6 +5,7 @@ namespace App\Listeners;
 use App\Events\WorkChanged;
 use App\Models\User;
 use App\Services\StudioMail;
+use App\Services\AdminDigest;
 
 final class NotifyWorkChange
 {
@@ -23,6 +24,10 @@ final class NotifyWorkChange
             'payment_requested' => ['Your invoice is ready', false],
             'payment_paid' => ['Payment recorded', false],
         };
+        if ($studio && AdminDigest::collect($event->type)) return;
+        if ($event->type === 'estimate_sent') {
+            AdminDigest::collect($event->revision ? 'estimate_revised' : 'estimate_sent');
+        }
         if (!$studio && (\App\Services\CustomerSecurity::accessMode() === 'inquiry')) return;
         $recipient = $studio ? config('mail.studio') : User::where('is_active', true)->whereKey($event->userId)->value('email');
         if ($recipient) {
