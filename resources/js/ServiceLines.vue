@@ -187,6 +187,7 @@ label,input,select{min-width:0;max-width:100%;font-size:14px}
 .compact>*{grid-column:1/-1}
 .compact .numbers{display:contents}
 .compact .service{grid-column:1}
+.compact label input,.compact label select{height:42px;margin-top:4px}
 .compact .description{grid-column:1/3}
 .compact .subtotal{grid-column:3;align-self:center;display:grid;gap:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .compact .subtotal span{font-size:14px;font-weight:500}
