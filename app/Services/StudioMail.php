@@ -15,6 +15,7 @@ final class StudioMail
     public function setup(User $customer): string
     {
         if (!$customer->wasRecentlyCreated || !$customer->is_active || $customer->is_admin) return '';
+        if (config('app.inquiry_only')) return ' Customer access is paused. No setup email sent.';
         if (!CustomerSecurity::emailAvailable()) return ' Account setup email is disabled.';
 
         try {
