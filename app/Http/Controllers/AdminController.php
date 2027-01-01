@@ -65,6 +65,9 @@ class AdminController extends Controller
         if ($section === 'settings') {
             return Inertia::render('Ledger', [
                 'section' => $section,
+                'accessMode' => \App\Services\CustomerSecurity::accessMode(),
+                'accessOverride' => (bool) config('app.inquiry_only'),
+                'accessNotice' => session('access_notice'),
                 'security' => \App\Services\CustomerSecurity::policy(),
                 'simulatedMail' => in_array(config('mail.default'), ['log', 'array']),
                 'notice' => session('admin_notice'),

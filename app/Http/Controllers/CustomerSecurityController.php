@@ -16,6 +16,17 @@ use PragmaRX\Google2FA\Google2FA;
 
 final class CustomerSecurityController extends Controller
 {
+    public function access(Request $request)
+    {
+        abort_if(config('app.inquiry_only'), 403);
+        $data = $request->validate([
+            'access_mode'=>'required|in:open,existing,inquiry',
+            'current_password'=>'required|string|current_password',
+        ]);
+        DB::table('customer_security')->where('id', 1)->update(['access_mode'=>$data['access_mode']]);
+        return redirect('/admin/settings')->with('access_notice', 'Customer access saved.');
+    }
+
     public function settings(Request $request)
     {
         $request->validate([

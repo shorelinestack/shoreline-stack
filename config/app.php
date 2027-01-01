@@ -19,6 +19,7 @@ return [
     */
 
     'name' => env('APP_NAME', 'Laravel'),
+    'inquiry_only' => env('INQUIRY_ONLY', false),
     'version' => $release['version'],
     'build' => $release['build'],
     'built_at' => $release['built_at'],

@@ -1,7 +1,7 @@
 <script setup>
 import {useForm,Link} from '@inertiajs/vue3'
 import {ref} from 'vue'
-const props=defineProps(['section','emailAvailable','member','received','requests','reference'])
+const props=defineProps(['section','emailAvailable','inquiryOnly','existingOnly','member','received','requests','reference'])
 const params=new URLSearchParams(location.search)
 const contact=props.section==='contact'
 const signup=props.section==='signup'
@@ -14,7 +14,7 @@ const form=useForm(contact?{
 }:{name:'',email:'',password:'',password_confirmation:''})
 function send(){
   if(contact) form.transform(data=>({...data,preferred_at:day.value+'T'+time.value})).post('/requests')
-  else form.post('/'+props.section,{onFinish:()=>form.reset('password','password_confirmation')})
+  else form.post(props.inquiryOnly?'/admin/login':'/'+props.section,{onFinish:()=>form.reset('password','password_confirmation')})
 }
 const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 </script>
@@ -31,10 +31,11 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 </template>
 <template v-else-if="received"><h2>Request received</h2><strong v-if="reference">Reference {{ reference }}</strong><p v-if="received==='consultation'">Your time is pending confirmation. Please wait for a reply before adding it to your calendar.</p><p v-else>Your project details have been saved for review.</p><Link :href="member?'/requests':'/'">{{member?'Review your requests':'Back to home'}} →</Link></template>
 <template v-else>
-<h2>{{contact?(form.type==='consultation'?'Free consultation':'Let’s talk about your project'):signup?'Create an account':'Sign in'}}</h2>
+<h2>{{contact?(form.type==='consultation'?'Free consultation':'Let’s talk about your project'):signup?'Create an account':inquiryOnly?'Staff sign in':'Sign in'}}</h2>
 <p v-if="contact">Email <a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a> or use this form. I aim to reply within 24 hours. You can request a quote or a call without an account.</p>
 <p v-else-if="signup">Track your requests in one place. Already registered? <Link href="/login">Sign in</Link></p>
-<p v-else>New here? <Link href="/signup">Create an account</Link></p>
+<p v-else-if="existingOnly">Already a customer? Sign in below. For new work, <Link href="/contact">submit an inquiry</Link>.</p>
+<p v-else-if="!inquiryOnly">New here? <Link href="/signup">Create an account</Link></p>
 <p v-if="signup && emailAvailable === false">You can sign in right away. Email verification and password resets are temporarily unavailable. Save your password somewhere safe.</p>
 <form @submit.prevent="send" :autocomplete="contact?'off':undefined">
 <label v-if="contact">How can I help?<select v-model="form.type"><option value="quote">Project quote</option><option value="consultation">Free 30-minute video call</option><option value="support">Technical support</option></select></label>
