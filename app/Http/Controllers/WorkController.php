@@ -57,7 +57,7 @@ class WorkController extends Controller
             $revision = null;
             if ($request->filled('revision')) {
                 abort_unless($customer && $request->routeIs('estimates.create'), 404);
-                $revision = Estimate::where('user_id', $customer->id)->where('status','declined')
+                $revision = Estimate::where('user_id', $customer->id)->whereIn('status',['declined','needs_revision'])
                     ->findOrFail($request->integer('revision'));
                 abort_unless($revision->inquiry_id == ($inquiry->id ?? null), 404);
                 abort_if(!$revision->canRevise(), 409, 'This estimate is no longer available for revision.');
@@ -325,8 +325,8 @@ class WorkController extends Controller
     {
         abort_if($request->user()->is_admin, 403);
         $data = $request->validate([
-            'decision' => 'required|in:accepted,declined,reconsider',
-            'reason' => 'nullable|string|max:1000',
+            'decision' => 'required|in:accepted,declined,reconsider,needs_revision',
+            'reason' => 'required_if:decision,needs_revision|nullable|string|max:1000',
         ]);
         if ($data['decision'] === 'reconsider') {
             $project = $this->workflow->reconsider($request->user()->id, $estimate);
@@ -338,6 +338,9 @@ class WorkController extends Controller
         $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null);
 
         $projectId = Estimate::findOrFail($estimate)->project_id;
+        if ($data['decision'] === 'needs_revision') {
+            return to_route('estimates.show', $estimate)->with('work_notice','Your change request was sent.');
+        }
         if (!$projectId) return to_route('estimates.show', $estimate)->with('work_notice','Estimate '.$data['decision'].'.');
         return to_route('work', ['view'=>'estimates','project'=>$projectId, 'detail'=>$request->boolean('detail')?'estimate-'.$estimate:null])
             ->with('work_notice', 'Estimate '.$data['decision'].'.');

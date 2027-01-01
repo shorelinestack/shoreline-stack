@@ -166,7 +166,7 @@ function reuse(entry) {
         <small v-if="settings.isDirty">Save or cancel your changes to continue.</small>
         <div v-else class="row">
           <Link v-if="assigned && linkedProject" class="btn small secondary" :href="'/work?customer='+assigned.id+'&project='+linkedProject.id+'&inquiry='+inquiry.id">View project →</Link>
-          <Link v-if="estimateId && !linkedProject" class="btn small" :href="'/work/estimates/'+estimateId">View estimate →</Link>
+          <Link v-if="estimateId && (!linkedProject || inquiry.status==='estimating')" class="btn small" :href="'/work/estimates/'+estimateId">View estimate →</Link>
           <button v-if="canBegin"  class="btn small" :disabled="busy" @click="beginEstimate">
             <FilePlus2 :size="17"/> {{starter.processing?'Opening estimate…':'Create estimate'}}
           </button>

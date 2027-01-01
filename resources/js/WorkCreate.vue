@@ -64,6 +64,7 @@ function toggleCustomer() {
     <h1>{{ title }}</h1>
     <section v-if="source" class="context">
       <strong>Sending a revision keeps the original in estimate history.</strong>
+      <p v-if="source.change_request" class="whitespace-pre-wrap break-words">Requested changes · {{ source.change_request }}</p>
       <p v-if="source.declines?.at(-1)?.reason" class="whitespace-pre-wrap">Customer feedback · {{ source.declines.at(-1).reason }}</p>
     </section>
     <p v-if="notice" role="status">{{ notice }}</p>
