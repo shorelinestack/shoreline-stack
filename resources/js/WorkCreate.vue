@@ -57,10 +57,10 @@ const active=ref(props.savedDraft ? Math.max(0,tabs.findIndex(t=>t.toLowerCase()
 const compare=Boolean(usePage().props.previewTabs) || location.origin==='http://127.0.0.1:8191'
 const layoutKey='shoreline.estimateLayout'
 const v2=ref(false)
-const sections=computed(()=>v2.value?[1,2,3,5]:[0,1,2,3,4,5,6])
+const sections=computed(()=>v2.value?[3,2,1,5]:[0,1,2,3,4,5,6])
 function switchLayout(next) {
   v2.value=next
-  if(!sections.value.includes(active.value)) active.value=1
+  if(!sections.value.includes(active.value)) active.value=sections.value[0]
   try { sessionStorage.setItem(layoutKey,next?'2':'1') } catch {}
 }
 if(compare) {
