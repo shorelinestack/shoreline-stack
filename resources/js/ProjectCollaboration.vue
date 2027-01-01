@@ -117,6 +117,7 @@ function postComment() {
             <div>
               <div class="line"><strong>{{item.title}}</strong><span class="pill">{{statuses[item.status]}}</span></div>
               <small v-if="item.due_date">Due {{date(item.due_date.slice(0,10))}}</small>
+              <small v-else-if="item.days_from_start!=null">Day {{item.days_from_start}} from project start</small>
               <small v-if="item.completed_at">Completed {{date(item.completed_at)}}</small>
               <div class="line actions" v-if="canEdit">
                 <button v-if="manage" :disabled="milestone.processing" @click="editMilestone(item)">Edit milestone</button>

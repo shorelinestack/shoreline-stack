@@ -24,9 +24,9 @@ class InquiryController extends Controller
             'inquiry' => $inquiry,
             'employees' => User::where('is_admin', true)->where('is_active', true)->orderBy('name')->get(['id','name']),
             'estimateId' => DB::table('estimates')->where('inquiry_id', $id)->where('project_id', $inquiry->project_id)
-                ->where('user_id', $inquiry->user_id)->whereIn('status',['pending','accepted','converted'])->latest('id')->value('id'),
+                ->where('user_id', $inquiry->user_id)->whereIn('status',['pending','needs_revision','accepted','converted'])->latest('id')->value('id'),
             'linkedProject' => $inquiry->project_id ? DB::table('projects')->where('id',$inquiry->project_id)->where('user_id',$inquiry->user_id)->first(['id', 'title', 'status', 'start_date']) : null,
-            'hasEstimate' => DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending','accepted','converted'])->exists(),
+            'hasEstimate' => DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending','needs_revision','accepted','converted'])->exists(),
             'accounts' => User::where('is_admin', false)->with('organization:id,owner_id,name')
                 ->orderBy('name')->get(['id', 'name', 'email', 'is_active']),
             'history' => DB::table('inquiry_history as h')->leftJoin('users as u', 'u.id', '=', 'h.author_id')
