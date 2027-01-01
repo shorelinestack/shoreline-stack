@@ -291,8 +291,11 @@ label,select{min-width:0;max-width:100%}
 [role=status]{color:var(--sea);margin-bottom:16px}
 .sheet{container-type:inline-size}
 main.sheet{max-width:1060px}
+.sheet .context{padding-block:14px}
+.sheet .context > p{margin-block:6px 0}
+.sheet .context > h2,.sheet :deep(.block h2){margin:0}
 .sheet form[data-testid=estimate-form]{gap:0;background:var(--paper);border:1px solid var(--line);border-radius:15px}
-.sheet form[data-testid=estimate-form] :deep(.block){border:0;border-radius:0;border-bottom:1px solid var(--line);padding:18px;background:transparent}
+.sheet form[data-testid=estimate-form] :deep(.block){border:0;border-radius:0;border-bottom:1px solid var(--line);padding:14px 18px 18px;background:transparent}
 .sheet :deep(.service-lines.sections){gap:0}
 .sheet .estimate-actions,.sheet [role=alert]{padding:16px}
 [role=tablist]{display:flex;flex-wrap:wrap;gap:4px;padding:10px;border-bottom:1px solid var(--line);background:var(--wash);border-radius:0}

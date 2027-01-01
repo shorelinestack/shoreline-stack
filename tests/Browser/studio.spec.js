@@ -101,8 +101,8 @@ test('customer inquiry through approval, update and recorded payment', async ({p
     const dialog=admin.getByRole('dialog',{name:label})
     await dialog.getByRole('textbox').fill('Test '+field)
     await dialog.getByText('Save '+field).click()
-    await expect(admin.getByLabel(label,{exact:true})).toHaveValue('Test '+field)
-    await admin.getByLabel(label,{exact:true}).fill('')
+    await expect(admin.getByRole('textbox',{name:label,exact:true})).toHaveValue('Test '+field)
+    await admin.getByRole('textbox',{name:label,exact:true}).fill('')
   }
   await admin.getByLabel('Estimate title').fill('Catalog import')
   await expect(admin.getByRole('tab')).toHaveText(['Discounts','Services','Milestones','Requirements'])
