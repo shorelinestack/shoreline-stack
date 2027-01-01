@@ -64,6 +64,13 @@ function rowFor(r) {
     <p v-if="notice" role="status">{{notice}}</p>
     <div :class="{overview:tab==='overview'}">
       <div v-if="tab==='overview'">
+        <form class="panel" v-if="discountCatalog.length" @submit.prevent="discounts.put('/admin/catalog/customers/'+customer.id+'/discounts',{preserveScroll:true})">
+          <h2>Default discounts</h2>
+          <small>Applied to new estimates only. You can adjust or remove them before sending.</small>
+          <label v-for="d in discountCatalog" :key="d.id"><input type="checkbox" style="width:auto" v-model="discounts.ids" :value="d.id"> {{d.description}} · {{d.type==='fixed'?'$'+d.value:d.value+'%'}}</label>
+          <p v-for="error in discounts.errors" role="alert">{{error}}</p>
+          <button class="btn small justify-self-start" :disabled="discounts.processing">Save discounts</button>
+        </form>
         <form class="panel" @submit.prevent="profile.patch(path,{preserveScroll:true})">
           <h2>Contact & access</h2>
           <label>Name<input v-model="profile.name" maxlength="100" required></label>
@@ -75,13 +82,6 @@ function rowFor(r) {
           <small>{{customer.email_verified_at?'Email verified':'Email unverified'}} · {{summary.paired?'Authenticator paired':'No authenticator paired'}}</small>
           <div role="alert" v-for="(error,field) in profile.errors" :key="field">{{error}}</div>
           <button class="btn small justify-self-start" :disabled="profile.processing">Save changes</button>
-        </form>
-        <form class="panel" v-if="discountCatalog.length" @submit.prevent="discounts.put('/admin/catalog/customers/'+customer.id+'/discounts',{preserveScroll:true})">
-          <h2>Default discounts</h2>
-          <small>Applied to new estimates only. You can adjust or remove them before sending.</small>
-          <label v-for="d in discountCatalog" :key="d.id"><input type="checkbox" style="width:auto" v-model="discounts.ids" :value="d.id"> {{d.description}} · {{d.type==='fixed'?'$'+d.value:d.value+'%'}}</label>
-          <p v-for="error in discounts.errors" role="alert">{{error}}</p>
-          <button class="btn small justify-self-start" :disabled="discounts.processing">Save discounts</button>
         </form>
         <OrganizationForm :key="customer.organization?.id ?? 'individual'" :customer-id="customer.id" :organization="customer.organization" :company="customer.company"/>
       </div>

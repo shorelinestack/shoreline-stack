@@ -104,6 +104,28 @@ final class InvoiceDraftTest extends TestCase
         $this->assertSame(12001,Payment::sole()->gross_cents);
     }
 
+    public function test_estimate_percentage_stays_with_its_group_and_excess_discounts_fail(): void
+    {
+        $this->actingAs($this->admin);
+        $first = $this->project->estimates()->sole();
+        $second = $first->replicate();
+        $second->request_id = (string) Str::uuid();
+        $second->save();
+        $draft = $this->draft();
+        $draft['lines'][0]['estimate_id'] = $first->id;
+        $draft['lines'][1]['estimate_id'] = $second->id;
+        $draft['lines'][0]['discounts'] = [
+            ['scope'=>'estimate','description'=>'Loyalty','type'=>'percent','value'=>'10'],
+            ['scope'=>'document','description'=>'Adjustment','type'=>'fixed','value'=>'111'],
+        ];
+        $this->post(self::WEB,$draft)->assertSessionHasErrors('lines.0.discounts.1.value');
+        $draft['lines'][0]['discounts'][1]['value'] = '25';
+        $this->post(self::WEB,$draft)->assertSessionHasNoErrors();
+        $row = $this->project->invoiceDrafts()->sole();
+        $this->assertSame(8501,$row->amount_cents);
+        $this->assertSame(2001,$row->lines[1]['subtotal_cents']);
+    }
+
     private function draft(): array
     {
         return [
