@@ -491,6 +491,20 @@ final class InvoiceDraftTest extends TestCase
         $this->assertDatabaseCount('invoice_drafts', 0);
     }
 
+    public function test_draft_blocks_completion_until_no_charge_invoice_is_recorded(): void
+    {
+        $payload = ['credit_amount'=>'120.01','credit_label'=>'Warranty'] + $this->draft();
+        $draft = $this->withToken($this->token)->postJson(self::API, $payload)->assertCreated()->json('data');
+        $url = "/work/projects/{$this->project->id}/updates";
+        $done = ['status'=>'completed','body'=>'Work delivered','billing_final'=>true];
+        $this->actingAs($this->admin)->post($url, $done)->assertSessionHasErrors('status');
+        $this->post(self::WEB.'/'.$draft['id'].'/record', ['version'=>$draft['version']])->assertSessionHasNoErrors();
+        $this->post($url, $done)->assertSessionHasNoErrors();
+        $this->assertSame('completed', $this->project->refresh()->status);
+        $this->assertDatabaseCount('payments', 0);
+        $this->postJson(self::API, $this->draft())->assertUnprocessable()->assertJsonValidationErrors('project_id');
+    }
+
     public function test_full_manual_credit_can_be_recorded_without_payment_and_keeps_the_original_value(): void
     {
         $payload = ['credit_amount' => '120.01', 'credit_label' => 'WELCOME'] + $this->draft();

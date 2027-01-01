@@ -305,6 +305,7 @@ class WorkController extends Controller
         $data = $request->validate([
             'request_id' => 'nullable|uuid',
             'status' => ['required', Rule::in(Project::STATUSES)],
+            'billing_final' => 'sometimes|boolean',
             'body' => 'required|string|max:4000',
         ]);
         $project = $this->workflow->updateProject($project, $data);

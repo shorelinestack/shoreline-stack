@@ -339,12 +339,28 @@ final class ProjectWorkflow
     {
         return DB::transaction(function () use ($id, $data) {
             $project = Project::lockForUpdate()->findOrFail($id);
+            $final = (bool) ($data['billing_final'] ?? false);
+            unset($data['billing_final']);
             if ($this->replay(ProjectUpdate::class, $data + ['project_id' => $id])) {
                 return $project;
             }
             if (in_array($data['status'], ['completed','cancelled'],true) &&
                 $project->estimates()->where('status','accepted')->exists()) {
                 throw ValidationException::withMessages(['status'=>'Convert the accepted estimate before closing the project.']);
+            }
+            if ($data['status'] === 'completed' && $project->status !== 'completed') {
+                if ($project->payments()->whereNull('paid_at')->exists()) {
+                    throw ValidationException::withMessages(['status'=>'Wait for all outstanding invoices to be paid.']);
+                }
+                if ($project->invoiceDrafts()->whereNull('payment_id')->whereNull('recorded_at')->whereNull('cancelled_at')->exists()) {
+                    throw ValidationException::withMessages(['status'=>'Finish or cancel the remaining invoice drafts.']);
+                }
+                if (!$project->payments()->exists() && !$project->invoiceDrafts()->whereNotNull('recorded_at')->exists()) {
+                    throw ValidationException::withMessages(['status'=>'First settle an invoice or record a no-charge invoice.']);
+                }
+                if (!$final && $project->remainingCents() > 0) {
+                    throw ValidationException::withMessages(['billing_final'=>'Confirm that no further billing is planned for the remaining estimate.']);
+                }
             }
             $project->updates()->create($data);
             $project->status = $data['status'];
@@ -413,8 +429,8 @@ final class ProjectWorkflow
             if (isset($data['invoice_key']) && Payment::where('invoice_key', $data['invoice_key'])->exists()) {
                 throw ValidationException::withMessages(['invoice_url' => 'That invoice is already recorded.']);
             }
-            if ($project->status === 'cancelled') {
-                throw ValidationException::withMessages(['amount' => 'This project has been cancelled.']);
+            if (in_array($project->status, ['completed','cancelled'], true)) {
+                throw ValidationException::withMessages(['amount' => 'Reopen the project before invoicing.']);
             }
             if (!User::whereKey($project->user_id)->where('is_active',true)->exists()) {
                 throw ValidationException::withMessages(['amount'=>'This customer is inactive.']);

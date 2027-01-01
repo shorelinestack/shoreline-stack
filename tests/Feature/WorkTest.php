@@ -433,6 +433,25 @@ final class WorkTest extends TestCase
             ->assertDontSee('Private customer memo')->assertDontSee('invoice_key');
     }
 
+    public function test_completion_requires_settlement_and_explicit_confirmation_for_a_deposit(): void
+    {
+        $project = $this->acceptOffer();
+        $url = "/work/projects/$project->id";
+        $done = ['status'=>'completed','body'=>'Delivered','request_id'=>(string) Str::uuid()];
+        $this->actingAs($this->admin)->post("$url/updates", $done)->assertSessionHasErrors('status');
+        $this->post("$url/payments", $this->invoice())->assertSessionHasNoErrors();
+        $this->post("$url/updates", $done + ['billing_final'=>true])->assertSessionHasErrors('status');
+        $payment = Payment::sole();
+        $this->post("/work/payments/$payment->id/paid")->assertSessionHasNoErrors();
+        $this->assertNotSame('completed', $project->refresh()->status);
+        $this->post("$url/updates", $done)->assertSessionHasErrors('billing_final');
+        $this->assertDatabaseCount('project_updates', 0);
+        $this->post("$url/updates", $done + ['billing_final'=>true])->assertSessionHasNoErrors();
+        $this->assertSame('completed', $project->refresh()->status);
+        $this->post("$url/payments", ['invoice_url'=>'https://invoice.stripe.com/i/acct_demo/second'] + $this->invoice())->assertSessionHasErrors('amount');
+        $this->assertDatabaseCount('payments', 1);
+    }
+
     public function test_private_records_and_post_permissions_are_scoped_server_side(): void
     {
         $this->get('/work')->assertRedirect('/login');
