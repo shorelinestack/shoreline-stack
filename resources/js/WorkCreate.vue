@@ -177,23 +177,23 @@ function toggleCustomer() {
             <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
             <label>Estimated start<input name="estimated_start" type="date" v-model="estimate.estimated_start"></label>
           </section>
-          <section class="block">
-            <h2>Milestones</h2>
+          <details class="block" :open="!!estimate.milestones.length">
+            <summary>Milestones <small>{{estimate.milestones.length || 'Optional'}}</small></summary>
             <MilestoneFields v-model="estimate.milestones"/>
-          </section>
+          </details>
           <ServiceLines :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
           <section class="block">
             <h2>Payment</h2>
             <label>Estimated total before tax (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
             <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           </section>
-          <section class="block">
-            <h2>Customer blockers / requirements</h2>
+          <details class="block" :open="!!(estimate.requirements || estimate.blockers)">
+            <summary>Customer blockers / requirements <small v-if="!estimate.requirements && !estimate.blockers">Optional</small></summary>
             <div class="pair">
               <label>Customer requirements<textarea v-model="estimate.requirements" placeholder="Content, photos, access…" rows="2" maxlength="4000"/></label>
               <label>Potential blockers<textarea v-model="estimate.blockers" placeholder="Third-party approvals…" rows="2" maxlength="4000"/></label>
             </div>
-          </section>
+          </details>
           <section class="block">
             <h2>Completion</h2>
             <label>Estimated completion<input name="due_date" v-model="estimate.due_date" :min="estimate.estimated_start || undefined" type="date" required></label>
@@ -209,6 +209,10 @@ function toggleCustomer() {
   </main>
 </template>
 <style scoped>
+details.block{display:block}
+.block summary{cursor:pointer;font-size:1.15rem;font-weight:700;color:var(--ink)}
+.block summary small{font-size:.8rem;font-weight:500;margin-left:8px}
+.block[open] summary{margin-bottom:12px}
 form[data-testid=estimate-form]{padding:0;background:none;border:0}
 .block,.loyalty{display:grid;gap:14px;min-width:0;padding:clamp(16px,3vw,26px);background:var(--paper);border:1px solid var(--line);border-radius:16px}
 .loyalty{background:var(--wash);gap:4px;padding:12px;font-size:14px}

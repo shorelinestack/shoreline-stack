@@ -152,9 +152,9 @@ function select(line, value) {
       <DiscountEditor :line="line" scope="estimate" :label="'Estimate #'+line.estimate_id+' discount'"/>
     </fieldset>
     </section>
-    <section :class="{block:!invoice,flat:invoice}">
+    <component :is="invoice?'div':'details'" :class="{block:!invoice,flat:invoice}" :open="!!prices.rows.length">
     <template v-if="!invoice">
-      <h2>Discounts</h2>
+      <summary>Discounts <small>{{prices.rows.length || 'Optional'}}</small></summary>
       <template v-if="!form.lines.length">
         <small>Add services or use a fixed price to apply discounts.</small>
         <button type="button" @click="fixedPrice">Use fixed price</button>
@@ -197,7 +197,7 @@ function select(line, value) {
         <strong>{{ total == null ? '—' : usd.format(total/100) }}</strong>
       </div>
     </div>
-    </section>
+    </component>
   </div>
 </template>
 
@@ -234,4 +234,8 @@ label,input,select{min-width:0;max-width:100%;font-size:14px}
 .service-lines.sections{padding:0;background:none;gap:18px}
 .block{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);padding:clamp(16px,3vw,26px);background:var(--paper);border:1px solid var(--line);border-radius:16px}
 .block h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
+details.block{display:block}
+details.block> * + *{margin-top:12px}
+summary{cursor:pointer;font-size:1.15rem;font-weight:700;color:var(--ink)}
+summary small{font-size:.8rem;font-weight:500;margin-left:8px}
 </style>
