@@ -214,7 +214,7 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await expect(page.getByTestId('project-collaboration').locator('a[href="https://preview.example.test/site"]')).toBeVisible()
   await expect(page.getByTestId('milestone-form')).toHaveCount(0)
   await tab(page,'Milestones')
-  await click(page,'Discuss')
+  await click(page.locator('li.milestone').filter({hasText:'Review homepage'}),'Discuss')
   await fill(page.getByTestId('project-comment'),{body:'Please adjust the header'})
   await click(page,'Post comment')
   await expect(page.getByText('Comment posted.')).toBeVisible()
