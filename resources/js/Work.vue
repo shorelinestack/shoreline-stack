@@ -101,7 +101,7 @@ const draft = computed(() => {
     generation: reactive({open:false, ids:[], chosen:[], deposit:false, percent:30}),
     editing: reactive({ id: null, version: null, baseline: '' }),
     details: useForm({start_date: project.value.start_date ?? ''}),
-    update: useForm({ status, body: '', request_id: crypto.randomUUID() }),
+    update: useForm({ status, billing_final:false, body: '', request_id: crypto.randomUUID() }),
     invoice: useForm({ estimate_id:null, tax_amount:'', tax_basis:'', tax_treatment:'', tax_jurisdiction:'', tax_confirmed:false, label: '', amount: '', credit_label:'', credit_amount:'', lines: [], invoice_url: '', request_id: crypto.randomUUID() })
   })
   return localForms.get(id)
@@ -117,7 +117,14 @@ function cancelDraft(item) {
 }
 const reference = (type,id) => 'SS-'+type+'-'+String(id).padStart(6,'0')
 const savedDrafts = computed(() => (props.drafts ?? []).filter(item => item.project_id === project.value?.id && (!item.status || item.status === 'draft')))
-const canInvoice = computed(() => !detail.value && props.isAdmin && props.customer?.is_active && project.value?.status !== 'cancelled')
+const completionBlock = computed(() => {
+  if (project.value?.status === 'completed') return ''
+  if (outstanding.value > 0) return 'Awaiting payment of '+money(outstanding.value)+'.'
+  if (savedDrafts.value.length) return 'Finish or cancel the remaining invoice drafts before completing this project.'
+  if (!invoices.value.length && !recorded.value.length) return 'A paid or recorded no-charge invoice is required to complete this project.'
+  return ''
+})
+const canInvoice = computed(() => !detail.value && props.isAdmin && props.customer?.is_active && !['completed','cancelled'].includes(project.value?.status))
 const noCharge = computed(() => draft.value.invoice.lines.length > 0 && draft.value.invoice.amount === '0.00')
 const fingerprint = form => JSON.stringify([form.estimate_id, form.label, form.lines, form.credit_label, form.credit_amount])
 const changed = computed(() => draft.value.editing.id && fingerprint(draft.value.invoice) !== draft.value.editing.baseline)
@@ -461,8 +468,13 @@ function submit(form, path) {
               <h3>Project updates</h3>
               <form v-if="isAdmin && customer.is_active" data-testid="update-form" @submit.prevent="submit(draft.update, 'projects/' + project.id + '/updates')">
                 <label>Project status<select name="status" v-model="draft.update.status">
-                  <option v-for="status in statuses" :key="status" :value="status">{{ statusText(status) }}</option>
+                  <option v-for="status in statuses" :disabled="status==='completed' && !!completionBlock" :key="status" :value="status">{{ statusText(status) }}</option>
                 </select></label>
+                <small v-if="completionBlock">{{ completionBlock }} <button type="button" class="underline" @click="tab='invoices'">View invoices</button></small>
+                <label v-else-if="draft.update.status==='completed' && project.status!=='completed' && unbilled>0">
+                  <input type="checkbox" v-model="draft.update.billing_final" required>
+                  No further billing is planned. The {{money(unbilled)}} difference may include credits or discounts.
+                </label>
                 <label>Update for customer<textarea name="body" v-model="draft.update.body" maxlength="4000" rows="3" required></textarea></label>
                 <div v-for="message in draft.update.errors" role="alert">{{ message }}</div>
                 <button class="btn small" :disabled="draft.update.processing">Post update</button>

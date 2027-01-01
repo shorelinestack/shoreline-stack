@@ -75,7 +75,7 @@ class InvoiceDraftController extends Controller
             if ($draft->cancelled_at || $draft->version !== $request->integer('version') || $draft->payment_id ||
                 $draft->amount_cents !== 0 || !$draft->gross_cents ||
                 $draft->gross_cents != $draft->warranty_cents + $draft->credit_cents ||
-                $project->status === 'cancelled' ||
+                in_array($project->status, ['completed','cancelled'], true) ||
                 !DB::table('users')->where('id',$project->user_id)->where('is_active',true)->exists()) {
                 throw ValidationException::withMessages(['version'=>'Review the latest fully credited draft before recording.']);
             }
@@ -115,7 +115,7 @@ class InvoiceDraftController extends Controller
         [$draft,$user] = DB::transaction(function () use ($id,$data,$api) {
             $projectId = $id ? InvoiceDraft::findOrFail($id)->project_id : $data['project_id'];
             $project = Project::lockForUpdate()->find($projectId);
-            if (!$project || $project->status === 'cancelled' ||
+            if (!$project || in_array($project->status, ['completed','cancelled'], true) ||
                 !DB::table('users')->where('id',$project->user_id)->where('is_active',true)->exists()) {
                 throw ValidationException::withMessages(['project_id'=>'Choose an active customer and billable project.']);
             }
