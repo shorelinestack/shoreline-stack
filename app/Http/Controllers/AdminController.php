@@ -201,8 +201,7 @@ class AdminController extends Controller
         $fields = $request->validate([
             'name' => 'required|string|max:100',
             'email' => ['required', 'email', 'max:254', Rule::unique('users')->ignore($user)],
-            'company' => 'nullable|string|max:160',
-            'phone' => 'nullable|string|max:40',
+            ...\App\Support\CustomerDetails::rules($request),
             'admin_notes' => 'nullable|string|max:4000',
             'is_active' => 'sometimes|boolean',
             'is_admin' => 'missing',
@@ -234,7 +233,8 @@ class AdminController extends Controller
                 $user->password = Str::random(48);
                 $user->email_verified_at = null;
             }
-            $user->forceFill($fields)->save();
+            if ($user->exists) User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            \App\Support\CustomerDetails::save($user, $fields);
             if ($project) {
                 $user->projects()->save($project);
             }

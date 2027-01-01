@@ -26,6 +26,67 @@ class AccountsTest extends TestCase
         $this->withoutVite();
     }
 
+    public function test_signup_can_create_a_company_or_save_just_a_website(): void
+    {
+        $payload = ['name'=>'Jordan','email'=>'jordan@example.test','password'=>self::NEW_PASSWORD,
+            'password_confirmation'=>self::NEW_PASSWORD,'phone'=>'555-0101'];
+        foreach (['javascript:alert(1)', 'https://user:password@example.com', 'not a website'] as $site) {
+            $this->post('/signup', $payload + ['company_website'=>$site])->assertSessionHasErrors('company_website');
+        }
+        $this->assertDatabaseCount('users', 0);
+        $this->post('/signup', $payload + ['company_website'=>'example.test'])->assertRedirect('/profile');
+        $customer = User::sole();
+        $this->assertNull($customer->organization);
+        $this->assertSame('https://example.test', $customer->company_website);
+        $this->patch('/profile', $payload + ['company'=>'Jordan Studio'])->assertSessionHasNoErrors();
+        $this->assertSame('https://example.test', $customer->organization()->sole()->website);
+        $this->patch('/profile', $payload + ['company'=>'','company_website'=>''])->assertSessionHasNoErrors();
+        $this->assertSame('Jordan Studio', $customer->organization()->sole()->name);
+        $this->post('/logout');
+        $this->post('/signup', ['email'=>'second@example.test','company'=>'Jordan Studio',
+            'company_website'=>'https://new.example.test'] + $payload)->assertRedirect('/profile');
+        $this->assertDatabaseCount('organizations', 2);
+        $this->assertSame('https://new.example.test', auth()->user()->organization()->sole()->website);
+    }
+
+    public function test_invitation_adds_missing_details_only_after_valid_token(): void
+    {
+        $customer = User::factory()->unverified()->create(['phone'=>'555-1234']);
+        $token = Password::createToken($customer);
+        $payload = ['setup'=>true,'email'=>$customer->email,'company'=>'Green Studio','company_website'=>'green.example',
+            'phone'=>'555-0000','password'=>self::NEW_PASSWORD,'password_confirmation'=>self::NEW_PASSWORD];
+        $this->post('/reset-password', ['token'=>'invalid'] + $payload)->assertSessionHasErrors('email');
+        $this->assertDatabaseCount('organizations', 0);
+        $this->post('/reset-password', ['token'=>$token] + $payload)->assertSessionHasNoErrors();
+        $this->assertSame('555-1234', $customer->refresh()->phone);
+        $this->assertSame('https://green.example', $customer->organization()->sole()->website);
+        $this->assertGuest();
+    }
+
+    public function test_setup_can_supply_a_missing_website_for_an_existing_company(): void
+    {
+        $customer = User::factory()->unverified()->create(['company'=>'Green Studio']);
+        $org = $customer->organization()->create(['name'=>'Green Studio']);
+        $this->post('/reset-password', ['setup'=>true,'email'=>$customer->email,'company'=>'Duplicate',
+            'company_website'=>'green.example','token'=>Password::createToken($customer),
+            'password'=>self::NEW_PASSWORD,'password_confirmation'=>self::NEW_PASSWORD])->assertSessionHasNoErrors();
+        $this->assertSame('https://green.example', $org->refresh()->website);
+        $this->assertSame('Green Studio', $org->name);
+        $this->assertDatabaseCount('organizations', 1);
+    }
+
+    public function test_admin_onboarding_shows_company_on_the_estimate(): void
+    {
+        $admin = User::factory()->create(['is_admin'=>true]);
+        $this->actingAs($admin)->post('/admin/customers', ['name'=>'Robin','email'=>'robin@example.test',
+            'company'=>'Landscaping LLC','company_website'=>'landscaping.example','return_to'=>'work'])
+            ->assertSessionHasNoErrors();
+        $user = User::whereEmail('robin@example.test')->sole();
+        $this->assertSame('Landscaping LLC', $user->organization()->sole()->name);
+        $this->get('/work/estimates/create?customer='.$user->id)->assertInertia(fn ($page) => $page
+            ->where('customer.company','Landscaping LLC')->where('customer.company_website','https://landscaping.example'));
+    }
+
     public function test_new_customer_can_set_a_password_once_without_auto_verification(): void
     {
         $admin = User::factory()->create(['is_admin'=>true]);

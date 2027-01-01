@@ -38,11 +38,17 @@ require __DIR__.'/work.php';
 require __DIR__.'/collaboration.php';
 
 Route::post('/signup', function(Request $request){
-    $user = User::create($request->validate([
+    $fields = $request->validate([
+        ...\App\Support\CustomerDetails::rules($request),
         'name'=>'required|string|max:100',
         'email'=>'required|email|max:254|unique:users',
         'password'=>'required|string|min:12|max:72|confirmed',
-    ]));
+    ]);
+    $user = DB::transaction(function () use ($fields) {
+        $user = new User;
+        \App\Support\CustomerDetails::save($user, $fields);
+        return $user;
+    });
     Auth::login($user);
     $request->session()->forget('security');
     $request->session()->regenerate();

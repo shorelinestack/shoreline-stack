@@ -1,4 +1,5 @@
 <script setup>
+import CompanyFields from './CompanyFields.vue'
 import {ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
 import RecordTable from './RecordTable.vue'
@@ -48,7 +49,7 @@ function sendEstimate() {
 }
 const addingCustomer = ref(false)
 const nameInput = ref(null)
-const personForm = useForm({name:'', email:'', phone:'', title:'', start_date:'', production_url:'', preview_url:'', return_to:'work'})
+const personForm = useForm({company:'', company_website:'', name:'', email:'', phone:'', title:'', start_date:'', production_url:'', preview_url:'', return_to:'work'})
 function toggleCustomer() {
   addingCustomer.value = !addingCustomer.value
   personForm.reset()
@@ -76,6 +77,8 @@ function toggleCustomer() {
         <section class="context summary" aria-labelledby="customer-title">
           <h2 id="customer-title">Customer</h2>
           <strong>{{customer.name}}</strong>
+          <p v-if="customer.company">{{customer.company}}</p>
+          <a v-if="customer.company_website" :href="customer.company_website" target="_blank" rel="noopener noreferrer" class="break-all">{{customer.company_website}}</a>
           <div class="flex flex-wrap gap-x-5 gap-y-1">
             <a :href="'mailto:'+customer.email">{{customer.email}}</a>
             <a v-if="customer.phone" :href="'tel:'+customer.phone">{{customer.phone}}</a>
@@ -117,6 +120,7 @@ function toggleCustomer() {
         <label>Email<input v-model.trim="personForm.email" type="email" required maxlength="254"></label>
         <label>Phone (optional)<input v-model.trim="personForm.phone" type="tel" maxlength="40"></label>
       </div>
+      <div class="grid sm:grid-cols-2 gap-4"><CompanyFields :form="personForm"/></div>
       <fieldset class="grid gap-3">
         <legend class="font-semibold mb-2">First project (optional)</legend>
         <div class="grid sm:grid-cols-2 gap-4">

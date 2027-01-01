@@ -8,7 +8,13 @@ final class ProjectLinks
 {
     public static function rules(): array
     {
-        $url = ['bail', 'nullable', 'string', 'max:2048', 'url:http,https',
+        $url = self::webAddress();
+        return ['production_url' => $url, 'preview_url' => $url];
+    }
+
+    public static function webAddress(): array
+    {
+        return ['bail', 'nullable', 'string', 'max:2048', 'url:http,https',
             static function (string $field, string $value, Closure $fail): void {
                 $parts = parse_url($value);
                 if (empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
@@ -17,6 +23,5 @@ final class ProjectLinks
                 }
             },
         ];
-        return ['production_url' => $url, 'preview_url' => $url];
     }
 }

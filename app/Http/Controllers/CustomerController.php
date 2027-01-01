@@ -15,7 +15,7 @@ class CustomerController extends Controller
     {
         $tab = $request->query('tab', 'overview');
         abort_unless(in_array($tab, ['overview', 'inquiries', 'estimates', 'projects', 'billing', 'notes', 'activity'], true), 404);
-        $fields = ['id', 'name', 'email', 'phone', 'company', 'created_at', 'is_active', 'email_verified_at'];
+        $fields = ['id', 'name', 'email', 'phone', 'company', 'company_website', 'created_at', 'is_active', 'email_verified_at'];
         if ($tab === 'notes') {
             $fields[] = 'admin_notes';
         }

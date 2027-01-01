@@ -48,7 +48,16 @@ class PasswordController extends Controller
             'email' => ['required', 'email', 'max:254'],
             'password' => self::PASSWORD_RULES,
         ]);
-        $status = Password::reset($credentials + ['is_active' => true], function (User $user, string $password) {
+        $details = $request->boolean('setup')
+            ? $request->validate(\App\Support\CustomerDetails::rules($request)) : [];
+        $status = Password::reset($credentials + ['is_active' => true], function (User $user, string $password) use ($details) {
+            if ($details && !$user->is_admin && !$user->hasVerifiedEmail()) {
+                \Illuminate\Support\Facades\DB::transaction(function () use ($user, $details) {
+                    $owner = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+                    $missing = array_filter($details, fn ($value, $key) => filled($value) && blank($owner->$key), ARRAY_FILTER_USE_BOTH);
+                    if ($missing) \App\Support\CustomerDetails::save($owner, $missing);
+                });
+            }
             $this->savePassword($user, $password);
             event(new PasswordReset($user));
         });

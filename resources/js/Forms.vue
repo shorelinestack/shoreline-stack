@@ -1,4 +1,5 @@
 <script setup>
+import CompanyFields from './CompanyFields.vue'
 import {useForm,Link} from '@inertiajs/vue3'
 import {ref} from 'vue'
 const props=defineProps(['workspace','inquiryOnly','existingOnly','section','emailAvailable','member','received','requests','reference'])
@@ -11,7 +12,7 @@ const form=useForm(contact?{
   ...(props.workspace ? {} : {name:'',email:''}),message:params.get('service')?params.get('service')+' — ':'',
   type:['consultation','support'].includes(params.get('type'))?params.get('type'):'quote',
   platform:'Google Meet',website:''
-}:{name:'',email:'',password:'',password_confirmation:''})
+}:{...(signup?{company:'',company_website:'',phone:''}:{}),name:'',email:'',password:'',password_confirmation:''})
 function send(){
   if(contact) form.transform(data=>({...data,preferred_at:day.value+'T'+time.value})).post('/requests')
   else form.post(props.inquiryOnly?'/admin/login':'/'+props.section,{onFinish:()=>form.reset('password','password_confirmation')})
@@ -44,6 +45,10 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 <label v-if="contact">How can I help?<select v-model="form.type"><option value="quote">Project quote</option><option value="consultation">Free 30-minute video call</option><option value="support">Technical support</option></select></label>
 <label v-if="!workspace && (signup||contact)">Name<input v-model="form.name" required maxlength="100" :autocomplete="contact?'off':'name'"></label>
 <label v-if="!workspace">Email<input type="email" v-model="form.email" required :autocomplete="contact?'off':'email'"></label>
+<template v-if="signup">
+  <CompanyFields :form="form"/>
+  <label>Phone (optional)<input type="tel" v-model.trim="form.phone" maxlength="40" autocomplete="tel"></label>
+</template>
 <template v-if="contact">
 <input hidden tabindex="-1" autocomplete="off" v-model="form.website">
 <template v-if="form.type==='consultation'">
