@@ -598,6 +598,11 @@ test('portfolio details explain the build and estimate a similar project',async(
         await expect(page.getByRole('heading',{name:'From first contact to final payment'})).toBeVisible()
         await expect(page.locator('.case-body dl')).toContainText('Model Context Protocol')
         await expect(page.locator('.case-body dl')).toContainText('sandbox integration')
+        const features=page.locator('.case-body dl')
+        await expect(features.locator('dt').nth(2)).toHaveText('AI assistance')
+        for (const phrase of ['CI/CD with GitHub Actions','restricted deployment credentials','automatic rollback','Public status API']) {
+          await expect(features).toContainText(phrase)
+        }
       }
       const prices={'Ember & Oak':'$500','Shoreline Stack':'$500','StockFlow API':'$300','StockFlow Web':'$350'}
       const budget=page.locator('.case-budget')
