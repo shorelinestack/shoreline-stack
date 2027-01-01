@@ -197,6 +197,29 @@ final class WorkTest extends TestCase
         $this->assertDatabaseCount('estimate_versions', 2);
     }
 
+    public function test_discount_snapshot_is_independent_of_customer_defaults_and_catalog(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $this->actingAs($this->admin);
+        $loyalty = ['description'=>'Loyalty','type'=>'percent','value'=>'10'];
+        $this->post('/admin/catalog/discounts',$loyalty)->assertSessionHasNoErrors();
+        $id = DB::table('discounts')->sole()->id;
+        $this->put('/admin/catalog/customers/'.$this->owner->id.'/discounts',['ids'=>[$id]])->assertSessionHasNoErrors();
+        $this->get('/work/estimates/create?customer='.$this->owner->id)->assertInertia(fn($p)=>$p->where('defaultDiscounts.0',$id));
+        $data = ['amount'=>'558.00','lines'=>[
+            ['service_id'=>0,'quantity'=>1,'rate'=>'500','discounts'=>[['scope'=>'document','discount_id'=>$id]+$loyalty]],
+            ['service_id'=>0,'quantity'=>1,'rate'=>'150','discounts'=>[['scope'=>'item','description'=>'Plugin','type'=>'percent','value'=>'20']]],
+        ]] + $this->offer();
+        $this->post('/work/estimates',['amount'=>'650']+$data)->assertSessionHasErrors('amount');
+        $this->post('/work/estimates',$data)->assertSessionHasNoErrors();
+        $this->delete('/admin/catalog/discounts/'.$id)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('customer_discounts',0);
+        $snapshot = Estimate::sole()->activeVersion()->snapshot;
+        $this->assertSame(55800,$snapshot['amount_cents']);
+        $this->assertSame(6200,$snapshot['lines'][0]['discounts'][0]['amount_cents']);
+        $this->assertSame(3000,$snapshot['lines'][1]['discounts'][0]['amount_cents']);
+    }
+
     private function offer(): array
     {
         $project = $this->owner->projects()->first() ?? $this->owner->projects()->create(['title'=>'Inventory integration']);

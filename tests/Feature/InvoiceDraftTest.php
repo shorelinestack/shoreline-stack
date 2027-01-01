@@ -85,6 +85,25 @@ final class InvoiceDraftTest extends TestCase
             ->assertInertia(fn (Assert $page)=>$page->has('projects',1)->has('estimates',2)->has('customers',0));
     }
 
+    public function test_discounted_draft_retains_gross_and_applies_credit_once(): void
+    {
+        $this->actingAs($this->admin);
+        $draft = $this->draft();
+        $draft['lines'][0]['discounts'] = [
+            ['scope'=>'item','description'=>'Special rate','type'=>'fixed','value'=>'25'],
+            ['scope'=>'document','description'=>'Loyalty','type'=>'percent','value'=>'10'],
+        ];
+        $draft += ['credit_amount'=>'5','credit_label'=>'Courtesy'];
+        $this->post(self::WEB,$draft)->assertSessionHasNoErrors();
+        $row = $this->project->invoiceDrafts()->sole();
+        $this->assertSame(12001,$row->gross_cents);
+        $this->assertSame(8051,$row->amount_cents);
+        $payload = ['amount'=>'80.51','credit_amount'=>'5','credit_label'=>'Courtesy']+$this->invoice($row->id,1,$draft);
+        $this->post('/work/projects/'.$this->project->id.'/payments',$payload)->assertSessionHasNoErrors();
+        $this->assertSame(8051,Payment::sole()->amount_cents);
+        $this->assertSame(12001,Payment::sole()->gross_cents);
+    }
+
     private function draft(): array
     {
         return [
