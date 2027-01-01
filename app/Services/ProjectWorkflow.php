@@ -128,7 +128,7 @@ final class ProjectWorkflow
             $source = Estimate::where('user_id',$data['user_id'])->lockForUpdate()->find($id);
             if (!$source || !$source->canRevise() || $source->project_id != ($data['project_id'] ?? null)
                 || $source->inquiry_id != ($data['inquiry_id'] ?? null)) {
-                throw ValidationException::withMessages(['revision_of'=>'Reopen the current estimate to check whether it can still be revised.']);
+                throw ValidationException::withMessages(['decision'=>'Reopen the current estimate to check whether it can still be revised.']);
             }
             $source->assertVersion((int)($data['base_version'] ?? 1));
             if (!$draft && DB::table('estimate_drafts')->where('estimate_id',$id)->exists()) {
