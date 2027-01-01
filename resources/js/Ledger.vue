@@ -36,7 +36,7 @@ const filter=()=>router.get(path,{q:search.value||undefined,drafts:props.filters
       <small v-else>Registration, sign-in and password resets are paused. Customers are signed out on their next visit.</small>
       <p v-if="accessOverride" class="warning">The server has forced inquiry-only mode. Clear INQUIRY_ONLY and refresh configuration to restore admin control.</p>
       <template v-else>
-        <label>Confirm your admin password<input type="password" v-model="access.current_password" autocomplete="current-password" required></label>
+        <label>Admin password for access changes<input type="password" v-model="access.current_password" autocomplete="current-password" required></label>
         <div role="alert" v-for="error in access.errors">{{error}}</div>
         <button class="btn small" :disabled="access.processing || access.access_mode===accessMode">{{access.processing?'Saving…':'Save customer access'}}</button>
         <strong role="status" v-if="access.recentlySuccessful">{{accessNotice}}</strong>
