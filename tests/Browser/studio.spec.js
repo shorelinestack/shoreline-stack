@@ -94,10 +94,13 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await admin.getByRole('textbox',{name:'Scope of work',exact:true}).click()
   await admin.getByLabel('Edit scope of work').fill('Accept a CSV upload')
   await admin.getByRole('button',{name:'Save scope'}).click()
-  await fill(admin.getByTestId('estimate-form'),{
-    title:'Catalog import', amount:'500.00',
-    due_date:new Date(Date.now()+864000000).toISOString().slice(0,10), terms:'30% deposit, balance on delivery'
-  })
+  const editTab = name=>admin.getByRole('tab',{name,exact:true}).click()
+  await admin.getByLabel('Estimate title').fill('Catalog import')
+  await editTab('Payment')
+  await fill(admin.getByTestId('estimate-form'),{amount:'500.00',terms:'30% deposit, balance on delivery'})
+  await editTab('Completion')
+  await admin.locator('[name=due_date]').fill(new Date(Date.now()+864000000).toISOString().slice(0,10))
+  await editTab('Services')
   const addLine = async (form, index, code, quantity) => {
     await form.getByRole('button',{name:'Add service',exact:true}).click()
     const picker = form.locator('[name="lines.'+index+'.service_id"]')
@@ -120,6 +123,11 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await page.getByRole('table').getByRole('link').first().click()
   await expect(page.locator('body')).not.toContainText('Private scheduling note')
   await expect(page.getByTestId('service-breakdown').first()).toContainText('Small software repair')
+  await expect(page.getByText('Total before tax').first()).toBeVisible()
+  await page.getByRole('button',{name:'View activity'}).first().click()
+  const activity = page.getByRole('dialog',{name:'Activity history'})
+  await expect(activity).toContainText('Estimate sent')
+  await activity.getByRole('button',{name:'Close'}).click()
   await click(page,'Decline estimate')
   await page.getByLabel('Reason for declining').fill('Please revise the terms')
   await click(page,'Confirm decline')
