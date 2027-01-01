@@ -11,9 +11,16 @@ final class ServiceLines
 {
     public const RULES = [
         'lines' => 'sometimes|array|list|max:25',
-        'lines.*' => 'array:service_id,quantity,rate,description,warranty',
+        'lines.*' => 'array:service_id,quantity,rate,description,discounts,warranty',
+        'lines.*.discounts'=>'sometimes|array|list|max:100',
+        'lines.*.discounts.*'=>'array:scope,description,type,value,discount_id',
+        'lines.*.discounts.*.scope'=>'required|in:item,document',
+        'lines.*.discounts.*.discount_id'=>'nullable|integer|exists:discounts,id',
+        'lines.*.discounts.*.description'=>Discounts::RULES['description'],
+        'lines.*.discounts.*.type'=>Discounts::RULES['type'],
+        'lines.*.discounts.*.value'=>Discounts::RULES['value'],
         'lines.*.warranty' => 'sometimes|boolean',
-        'lines.*.service_id' => 'required|integer|min:1',
+        'lines.*.service_id' => 'required|integer|min:0',
         'lines.*.quantity' => ['required','numeric','between:0.01,999','regex:/^\d{1,3}(\.\d{1,2})?$/D'],
         'lines.*.rate' => 'required|string|max:11',
         'lines.*.description' => 'nullable|string|max:250',
@@ -21,7 +28,8 @@ final class ServiceLines
 
     public const INVOICE_RULES = [
         ...self::RULES,
-        'lines.*' => 'array:service_id,quantity,rate,description,warranty,estimate_id',
+        'lines.*.discounts.*.scope'=>'required|in:item,estimate,document',
+        'lines.*' => 'array:service_id,quantity,rate,description,discounts,warranty,estimate_id',
         'lines.*.estimate_id' => 'sometimes|integer|min:1',
         'lines.*.service_id' => 'required|integer|min:0',
     ];
@@ -32,6 +40,10 @@ final class ServiceLines
         return array_map(static fn ($line) => [
             'service_id' => (int) $line['service_id'],
             ...(isset($line['estimate_id']) ? ['estimate_id'=>(int)$line['estimate_id']] : []),
+            ...(!empty($line['discounts']) ? ['discounts'=>array_map(fn($d)=>[
+                'scope'=>$d['scope'], 'description'=>$d['description'], 'type'=>$d['type'],
+                'value'=>$d['value'], 'discount_id'=>isset($d['discount_id']) ? (int)$d['discount_id'] : null,
+            ],$line['discounts'])] : []),
             'quantity' => ((float)$line['quantity'] == (int)$line['quantity'] ? (int)$line['quantity'] : (float)$line['quantity']),
             'warranty' => (bool) ($line['warranty'] ?? false),
             'description' => $line['description'] ?? null,
@@ -53,10 +65,7 @@ final class ServiceLines
         } catch (InvalidArgumentException $error) {
             throw ValidationException::withMessages(['lines' => $error->getMessage()]);
         }
-        $total = 0;
-        foreach ($lines as $line) {
-            $total += $line['warranty'] ? 0 : self::value($line);
-        }
+        $total = array_sum(array_column(Discounts::price($lines),'subtotal_cents'));
         if ($total !== $subtotal) {
             throw ValidationException::withMessages(['amount' => 'The subtotal must equal the sum of the service lines.']);
         }
@@ -72,6 +81,9 @@ final class ServiceLines
         $offers = $ids && $project ? $project->estimates()->where('status','converted')->whereIn('id',$ids)->get()->keyBy('id') : collect();
         foreach ($lines as $index => $line) {
             $service = $catalog->get($line['service_id']);
+            if (!$project && $line['service_id'] === 0) {
+                $service = (object)['name'=>'Fixed price','code'=>'FIXED','unit'=>'fixed'];
+            }
             if (isset($line['estimate_id'])) {
                 $offer = $offers->get($line['estimate_id']);
                 if (!$offer) {
@@ -98,6 +110,6 @@ final class ServiceLines
                 'value_cents' => $value, 'subtotal_cents' => $line['warranty'] ? 0 : $value,
             ];
         }
-        return $lines;
+        return Discounts::price($lines);
     }
 }

@@ -44,6 +44,9 @@ final class ProjectCollaborationController extends Controller
             $fields['completed_at'] = $fields['status'] === 'completed' ? ($prior->completed_at ?? $now) : null;
             $fields['updated_at'] = $now;
             if ($prior) {
+                if (array_key_exists('due_date',$fields) && $fields['due_date'] !== $prior->due_date) {
+                    $fields['days_from_start'] = null;
+                }
                 $items->update($fields);
             } else {
                 DB::table('project_milestones')->insert($fields + ['project_id' => $project->id, 'created_at' => $now]);

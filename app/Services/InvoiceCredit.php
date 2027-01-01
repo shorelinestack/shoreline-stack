@@ -35,6 +35,6 @@ final class InvoiceCredit
         foreach ($inputs as $line) {
             if ($line['warranty']) $warranty += ServiceLines::value($line);
         }
-        return ['gross_cents'=>$net + $credit + $warranty,'warranty_cents'=>$warranty];
+        return ['gross_cents'=>$net + $credit + $warranty + Discounts::total(Discounts::price($inputs)),'warranty_cents'=>$warranty];
     }
 }
