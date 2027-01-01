@@ -166,14 +166,18 @@ function toggleCustomer() {
           </div>
           <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
-          <button type="button" class="btn secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
-          <button class="btn" :disabled="estimate.processing" >{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          <div class="estimate-actions">
+            <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
+            <button class="btn small" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          </div>
       </form>
     </template>
     <p v-else-if="customer">This account is inactive.</p>
   </main>
 </template>
 <style scoped>
+.estimate-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+@media(max-width:430px){.estimate-actions .btn{padding:8px;font-size:13px}}
 h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
 .summary{display:grid;gap:6px}
 .summary h2{font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:var(--sea)}
