@@ -301,7 +301,7 @@ final class ProjectWorkflow
             $offer->status = 'converted';
             $offer->project_id = $project->id;
             $offer->save();
-            $this->copyTasks($offer);
+            EstimateTasks::copyMissing($offer);
             if ($inquiry) {
                 DB::table('inquiries')->where('id', $inquiry->id)->update(['project_id'=>$project->id,'updated_at'=>now()]);
                 InquiryHistory::append($inquiry->id, ['type'=>'activity','body'=>"Converted estimate #{$offer->id} into tasks on project #{$project->id}."]);
@@ -309,20 +309,6 @@ final class ProjectWorkflow
             }
             return $project;
         }, 3);
-    }
-
-    private function copyTasks(Estimate $offer): void
-    {
-        $lines = $offer->lines ?: [['name'=>$offer->title, 'description'=>$offer->scope,
-            'quantity'=>1, 'unit'=>'fixed', 'subtotal_cents'=>$offer->amount_cents]];
-        foreach (array_values($lines) as $position=>$line) {
-            DB::table('project_tasks')->insert([
-                'project_id'=>$offer->project_id, 'estimate_id'=>$offer->id, 'position'=>$position,
-                'title'=>$line['name'], 'description'=>$line['description'] ?? null,
-                'amount_cents'=>$line['subtotal_cents'], 'source_line'=>json_encode($line, JSON_THROW_ON_ERROR),
-                'created_at'=>now(), 'updated_at'=>now(),
-            ]);
-        }
     }
 
     private function advanceInquiry(Estimate $estimate, string $status): void

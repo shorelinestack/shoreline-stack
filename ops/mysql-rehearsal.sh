@@ -37,6 +37,8 @@ php artisan migrate --force
 [[ $(sql "$DB_DATABASE" -e "SELECT COUNT(*) FROM estimates e JOIN projects p ON e.project_id=p.id AND e.user_id=p.user_id") == 2 ]]
 [[ $(sql "$DB_DATABASE" -e "SELECT COUNT(*) FROM estimates WHERE id=1 AND project_id=1 AND status='converted' AND amount_cents=50000") == 1 ]]
 [[ $(sql "$DB_DATABASE" -e "SELECT status FROM estimates WHERE id=2") == pending ]]
+[[ $(sql "$DB_DATABASE" -e "SELECT COUNT(*) FROM project_tasks") == 1 ]]
+[[ $(sql "$DB_DATABASE" -e "SELECT amount_cents FROM project_tasks WHERE project_id=1 AND estimate_id=1") == 50000 ]]
 [[ $(sql "$DB_DATABASE" -e "SELECT COUNT(*) FROM projects WHERE id=1 AND title='Inventory' AND admin_notes <> 'private rehearsal note'") == 1 ]]
 [[ $(sql "$DB_DATABASE" -e 'SELECT amount_cents FROM payments WHERE project_id=1') == 12000 ]]
 php -r '
