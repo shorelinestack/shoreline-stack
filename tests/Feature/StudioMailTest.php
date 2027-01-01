@@ -98,4 +98,18 @@ final class StudioMailTest extends TestCase
         \App\Services\AdminDigest::deliver();
         $this->assertDatabaseHas('admin_digest_counts',['kind'=>'inquiry','pending'=>1]);
     }
+
+    public function test_production_simulation_cannot_consume_pending_counts(): void
+    {
+        config(['mail.default'=>'array','mail.admin_digest_minutes'=>30]);
+        $this->app['env']='production';
+        \App\Services\AdminDigest::collect('inquiry');
+        try {
+            \App\Services\AdminDigest::deliver();
+            $this->fail('Simulated production delivery should stop.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('retained',$e->getMessage());
+        }
+        $this->assertDatabaseHas('admin_digest_counts',['pending'=>1]);
+    }
 }

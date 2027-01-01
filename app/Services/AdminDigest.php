@@ -45,6 +45,9 @@ final class AdminDigest
         Cache::lock('studio-admin-digest', 600)->get(function () {
             $counts = DB::table('admin_digest_counts')->where('pending','>',0)->pluck('pending','kind');
             if ($counts->isEmpty()) return;
+            if (app()->isProduction() && in_array(config('mail.default'), ['array','log'], true)) {
+                throw new \RuntimeException('Admin summary retained because production mail is simulated.');
+            }
 
             $lines = [];
             foreach (self::LABELS as $kind => $labels) {
