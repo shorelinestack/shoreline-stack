@@ -2,7 +2,7 @@
 import ItemDiscounts from './ItemDiscounts.vue'
 import EstimateContext from './EstimateContext.vue'
 import {computed} from 'vue'
-const props=defineProps(['offer','admin'])
+const props=defineProps(['offer'])
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
 const money=cents=>usd.format(cents/100)
 const lines=computed(()=>props.offer.lines?.length ? props.offer.lines : [
@@ -32,11 +32,8 @@ const itemSavings=computed(()=>lines.value.reduce((n,line)=>n+(line.discounts ??
       <tfoot><tr><th colspan="3">Total before tax</th><td>{{money(offer.amount_cents)}}</td></tr></tfoot>
     </table>
     <div class="terms"><strong>Payment terms</strong><p>{{offer.terms}}</p></div>
-    <p><strong>Estimated completion</strong> · {{offer.due_date}}</p>
-    <details :open="admin">
-      <summary>View project details</summary>
-      <EstimateContext :offer="offer"/>
-    </details>
+    <h2>Project details</h2>
+    <EstimateContext :offer="offer"/>
   </div>
 </template>
 <style scoped>
@@ -48,8 +45,8 @@ thead{background:var(--wash);font-size:.9em}
 small{display:block;margin-top:3px}
 tfoot{font-weight:700;font-size:1.1em}
 tfoot>* >*{border-bottom:none;border-top:2px solid var(--line)}
-.deduction,summary{color:var(--sea);font-weight:600}
-summary{cursor:pointer;margin:10px 0}
+.deduction{color:var(--sea);font-weight:600}
+h2{font-size:1.2rem;font-weight:750;margin:20px 0 10px;color:var(--ink)}
 .terms{border-left:4px solid var(--sea);border-radius:8px;padding:12px;background:var(--wash);margin:6px 0 12px}
 p{white-space:pre-wrap;margin-top:4px}
 @container(max-width:480px){table{font-size:12px}th,td{padding:9px 3px}td:first-child{width:36%}}
