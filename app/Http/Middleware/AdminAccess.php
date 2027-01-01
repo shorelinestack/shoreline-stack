@@ -12,7 +12,7 @@ class AdminAccess
     {
         $actor = $request->user();
         if (!$actor && $request->isMethod('GET') && !$request->expectsJson()) {
-            return redirect()->guest(config('app.inquiry_only') ? '/admin/login' : '/login');
+            return redirect()->guest((\App\Services\CustomerSecurity::accessMode() === 'inquiry') ? '/admin/login' : '/login');
         }
         abort_unless($actor?->is_admin && $actor->is_active, 403);
 

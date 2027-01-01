@@ -1,7 +1,7 @@
 <script setup>
 import {useForm,Link} from '@inertiajs/vue3'
 import {ref} from 'vue'
-const props=defineProps(['workspace','inquiryOnly','section','emailAvailable','member','received','requests','reference'])
+const props=defineProps(['workspace','inquiryOnly','existingOnly','section','emailAvailable','member','received','requests','reference'])
 const params=new URLSearchParams(location.search)
 const contact=props.section==='contact'
 const signup=props.section==='signup'
@@ -36,6 +36,7 @@ const dateText=d=>new Date(d.replace(' ','T')+'Z').toLocaleString()
 <h2>{{contact?(form.type==='consultation'?'Free consultation':'Let’s talk about your project'):signup?'Create an account':inquiryOnly?'Staff sign in':'Sign in'}}</h2>
 <p v-if="contact">Email <a href="mailto:contact@shorelinestack.com">contact@shorelinestack.com</a> or use this form. I aim to reply within 24 hours. You can request a quote or a call without an account.</p>
 <p v-else-if="signup">Track your requests in one place. Already registered? <Link href="/login">Sign in</Link></p>
+<p v-else-if="existingOnly">Already a customer? Sign in below. For new work, <Link href="/contact">submit an inquiry</Link>.</p>
 <p v-else-if="!inquiryOnly">New here? <Link href="/signup">Create an account</Link></p>
 <p v-if="signup && emailAvailable === false">You can sign in right away. Email verification and password resets are temporarily unavailable. Save your password somewhere safe.</p>
 </template>

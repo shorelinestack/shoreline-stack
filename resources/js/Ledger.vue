@@ -3,7 +3,8 @@ import RecordTable from './RecordTable.vue'
 import {ref} from 'vue'
 import {Head,Link,router,useForm} from '@inertiajs/vue3'
 import {ArrowUpRight, LoaderCircle} from 'lucide-vue-next'
-const props=defineProps(['section','records','filters','security','simulatedMail','notice','credits'])
+const props=defineProps(['accessMode','accessOverride','accessNotice','section','records','filters','security','simulatedMail','notice','credits'])
+const access=useForm({access_mode:props.accessMode,current_password:''})
 const policy=useForm({require_email:!!props.security?.require_email,require_totp:!!props.security?.require_totp,current_password:''})
 const title=props.section[0].toUpperCase()+props.section.slice(1)
 const path='/admin/'+props.section
@@ -35,6 +36,27 @@ function recordRow(r) {
     <a v-if="section==='invoices'" href="/admin/invoice-tax.csv" download>Download tax review CSV · payment requests</a>
     <template v-if="section==='settings'">
     <Link href="/admin/webhooks" class="btn secondary small">Webhook inbox →</Link>
+    <form class="security" @submit.prevent="!access.processing && access.put('/admin/settings/access',{preserveScroll:true,onFinish:()=>access.reset('current_password')})">
+      <h2>Customer access</h2>
+      <p>Visitors can always submit inquiries. Staff can sign in at <strong>/admin/login</strong>.</p>
+      <label>Portal access
+        <select v-model="access.access_mode" :disabled="accessOverride || access.processing">
+          <option value="open">Open</option>
+          <option value="existing">Existing customers only</option>
+          <option value="inquiry">Inquiry only</option>
+        </select>
+      </label>
+      <small v-if="access.access_mode==='open'">Customers can register and sign in.</small>
+      <small v-else-if="access.access_mode==='existing'">Existing customers can sign in and reset passwords. Registration is closed.</small>
+      <small v-else>Registration, sign-in and password resets are paused. Customers are signed out on their next visit.</small>
+      <p v-if="accessOverride" class="warning">The server has forced inquiry-only mode. Clear INQUIRY_ONLY and refresh configuration to restore admin control.</p>
+      <template v-else>
+        <label>Confirm your admin password<input type="password" v-model="access.current_password" autocomplete="current-password" required></label>
+        <div role="alert" v-for="error in access.errors">{{error}}</div>
+        <button class="btn small" :disabled="access.processing || access.access_mode===accessMode">{{access.processing?'Saving…':'Save customer access'}}</button>
+        <strong role="status" v-if="access.recentlySuccessful">{{accessNotice}}</strong>
+      </template>
+    </form>
     <form class="security" @submit.prevent="!policy.processing && policy.put('/admin/settings/security',{preserveScroll:true,onFinish:()=>{ policy.current_password='' }})">
       <h2>Customer security</h2>
       <p>These requirements apply to all customers, including those already signed in. Administrator access is unchanged.</p>

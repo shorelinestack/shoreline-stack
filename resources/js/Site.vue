@@ -6,7 +6,7 @@ import { services,technology,steps,faq,plans,projects,testimonials } from './en'
 import Forms from './Forms.vue'
 import DemoButton from './DemoButton.vue'
 import logo from './mark.svg?raw'
-const props=defineProps(['inquiryOnly','appVersion','emailAvailable','section','projectSlug','member','received','requests','reference'])
+const props=defineProps(['existingOnly','inquiryOnly','appVersion','emailAvailable','section','projectSlug','member','received','requests','reference'])
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})
 const project=computed(()=>projects.find(item=>item.slug===props.projectSlug))
 const menu=ref(false)
@@ -37,6 +37,7 @@ const quote=name=>'/contact?service='+encodeURIComponent(name)
 <div class="flex items-center gap-3">
 <select id="appearance" aria-label="Color mode" :value="appearance.mode" @change="appearance.select($event.target.value)"><option value="system">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
 <Link v-if="inquiryOnly && !member" class="btn small" href="/portal">Client Portal</Link>
+<Link v-else-if="existingOnly && !member" class="btn small" href="/login">Sign in</Link>
 <Link v-else class="btn small" :href="member?'/profile':'/signup'">{{member?'Account':'Sign up'}} <ArrowRight :size="16"/></Link>
 <button class="toggle" aria-label="Navigation" :aria-expanded="menu" @click="menu=!menu"><X v-if="menu"/><Menu v-else/></button>
 </div></div></header>

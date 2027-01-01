@@ -23,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
             new \App\Mail\GraphTransport($config)
         );
 
-        \Inertia\Inertia::share('inquiryOnly', fn () => config('app.inquiry_only'));
+        \Inertia\Inertia::share('inquiryOnly', fn () => (\App\Services\CustomerSecurity::accessMode() === 'inquiry'));
+        \Inertia\Inertia::share('existingOnly', fn () => \App\Services\CustomerSecurity::accessMode() === 'existing');
         \Inertia\Inertia::share('customerNav', function () {
             $user = request()->user();
             return $user && !$user->is_admin && request()->is('profile', 'work', 'work/estimates/*', 'requests', 'requests/create')
