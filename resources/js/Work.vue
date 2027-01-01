@@ -1,4 +1,5 @@
 <script setup>
+import EstimateResponse from './EstimateResponse.vue'
 import RecordTable from './RecordTable.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
@@ -90,7 +91,7 @@ function setProgress(task, select) {
   taskChange.status = status
   taskChange.patch('/work/projects/'+task.project_id+'/tasks/'+task.id,{preserveScroll:true})
 }
-const statusText = value => value.replaceAll('_', ' ')
+const statusText = value => value==='needs_revision'?'Changes requested':value.replaceAll('_', ' ')
 const selected = ref(Number(query.get('project')) || null)
 const project = computed(() => props.projects.find(p => p.id === selected.value) ?? props.projects[0])
 const focused = computed(()=>!!project.value && new URL(page.url,location.origin).searchParams.has('project'))
@@ -311,7 +312,7 @@ function toggleDecline(id) {
   decision.clearErrors()
 }
 function canRevisit(offer) {
-  return offer.status === 'declined' && !['completed','cancelled'].includes(project.value.status)
+  return (offer.status === 'declined' || (props.isAdmin && offer.status === 'needs_revision')) && !['completed','cancelled'].includes(project.value.status)
     && props.estimates.find(item => item.project_id === offer.project_id)?.id === offer.id
 }
 const settlement = useForm({})
@@ -428,15 +429,15 @@ function submit(form, path) {
                 <button type="button" class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(null)">Cancel</button>
               </div>
             </form>
-            <div v-else-if="!isAdmin" class="actions">
-              <button class="btn small" :disabled="decision.processing" @click="decide(offer.id, 'accepted')">Accept estimate</button>
-              <button class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(offer.id)">Decline estimate</button>
-            </div>
+            <EstimateResponse v-else-if="!isAdmin" :id="offer.id" :busy="decision.processing">
+            <template #accept><button class="btn small" :disabled="decision.processing" @click="decide(offer.id, 'accepted')">Accept estimate</button></template>
+            <template #decline><button class="btn small secondary" :disabled="decision.processing" @click="toggleDecline(offer.id)">Decline estimate</button></template>
+          </EstimateResponse>
           </article>
           <details v-if="shownHistory.length" :open="!!detail || isAdmin || history.some(canRevisit)">
             <summary>Estimate history for {{ project.title }} ({{ shownHistory.length }})</summary>
             <div v-for="offer in shownHistory" :key="offer.id" class="entry">
-              <div class="row"><strong>#{{ offer.id }} · {{ offer.title }}</strong><span class="badge">{{ offer.status }}</span></div>
+              <div class="row"><strong>#{{ offer.id }} · {{ offer.title }}</strong><span class="badge">{{ statusText(offer.status) }}</span></div>
               <Link v-if="isAdmin && offer.status==='accepted'" class="btn small" :href="'/work/estimates/'+offer.id">Convert estimate</Link>
               <small>{{ money(offer.amount_cents) }} · {{ date(offer.due_date) }}</small>
               <p class="copy">{{ offer.scope }}</p>
@@ -444,6 +445,7 @@ function submit(form, path) {
               <EstimateSummary :offer="offer"/>
               <small v-if="offer.revision_of">Revision of estimate #{{ offer.revision_of }}</small>
               <DocumentActivity :estimate="offer"/>
+              <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>
               <div v-if="canRevisit(offer)" class="actions">
                 <Link v-if="isAdmin" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
                 <button v-else class="btn small" :disabled="decision.processing" @click="decide(offer.id,'reconsider')">Reconsider estimate</button>
