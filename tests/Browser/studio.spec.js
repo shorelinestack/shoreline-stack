@@ -587,6 +587,7 @@ test('project tabs isolate one project and combine selected estimates into an ed
   await generate.click()
   const payment=page.getByTestId('payment-form')
   await expect(payment.locator('[name=amount]')).toHaveValue('350.00')
+  await expect(payment.locator('[name="lines.1.description"]')).toHaveValue('Delivered design files')
   await payment.locator('[name="lines.0.rate"]').fill('60.00')
   await expect(payment.locator('[name=amount]')).toHaveValue('310.00')
   await page.getByRole('button',{name:'Save draft'}).click()

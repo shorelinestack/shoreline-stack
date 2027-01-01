@@ -91,8 +91,22 @@ class WorkController extends Controller
         $comments = DB::table('project_comments as c')->join('users as u', 'u.id', '=', 'c.user_id')
             ->whereIn('c.project_id', $ids)->orderByDesc('c.id')
             ->get(['c.id', 'c.project_id', 'c.body', 'c.milestone_id', 'c.created_at', 'u.name as author_name', 'u.is_admin'])->groupBy('project_id');
-        $tasks = DB::table('project_tasks')->whereIn('project_id', $ids)->orderBy('id')
-            ->get(['id','project_id','estimate_id','title','description','amount_cents','status'])->groupBy('project_id');
+        $taskFields = ['id','project_id','estimate_id','title','description','amount_cents','status'];
+        if ($admin) $taskFields[] = 'source_line';
+        $tasks = DB::table('project_tasks')->whereIn('project_id', $ids)
+            ->orderBy('estimate_id')->orderBy('position')->get($taskFields);
+        if ($admin) {
+            foreach ($tasks as $task) {
+                $line = json_decode($task->source_line, true, 512, JSON_THROW_ON_ERROR);
+                unset($task->source_line);
+                $task->billing = [
+                    'service_id' => $line['service_id'] ?? 0,
+                    'quantity' => $line['quantity'] ?? 1,
+                    'rate_cents' => $line['rate_cents'] ?? $task->amount_cents,
+                ];
+            }
+        }
+        $tasks = $tasks->groupBy('project_id');
         foreach ($projects as $project) {
             $project->tasks = $tasks->get($project->id, []);
             $project->milestones = $milestones->get($project->id, []);

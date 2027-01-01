@@ -188,6 +188,26 @@ final class WorkTest extends TestCase
         ];
     }
 
+    public function test_converted_tasks_supply_private_invoice_defaults_without_changing_the_estimate(): void
+    {
+        $lines = [$this->line('DEV-HOUR', 2, '50'), $this->line('FIX-SMALL', 1, '20.01')];
+        $this->actingAs($this->admin)->post('/work/estimates', ['lines'=>$lines,'amount'=>'120.01'] + $this->offer())
+            ->assertSessionHasNoErrors();
+        $estimate = Estimate::sole();
+        $this->actingAs($this->owner)->post("/work/estimates/$estimate->id/decision", ['decision'=>'accepted']);
+        $this->convertLinked($estimate->id);
+        DB::table('project_tasks')->where('position', 0)->update(['description'=>'Delivered import']);
+        $this->get('/work')->assertInertia(fn ($page) => $page
+            ->missing('projects.0.tasks.0.billing')->missing('projects.0.tasks.0.source_line'));
+        $this->actingAs($this->admin)->get('/work?customer='.$this->owner->id)->assertInertia(fn ($page) => $page
+            ->where('projects.0.tasks.0.billing.quantity', 2)
+            ->where('projects.0.tasks.0.billing.rate_cents', 5000)
+            ->where('projects.0.tasks.1.billing.rate_cents', 2001)
+            ->where('projects.0.tasks.0.description', 'Delivered import')
+            ->missing('projects.0.tasks.0.source_line'));
+        $this->assertSame('Client-facing scope', $estimate->refresh()->lines[0]['description']);
+    }
+
     public function test_service_lines_preserve_price_and_identity_after_changes_and_retries(): void
     {
         $lines = [$this->line('DEV-HOUR', 2, '50'), $this->line('FIX-SMALL', 1, '20.01')];

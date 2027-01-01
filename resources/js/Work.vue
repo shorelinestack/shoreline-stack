@@ -228,6 +228,17 @@ const generatedLines = computed(()=>picks.value.flatMap((e,index)=>{
     description:draft.value.generation.percent+'% deposit · '+e.title,warranty:false
   }]
   const balance = estimateBalance(e)
+  // Preserve the delivery snapshot only for full invoices. Never re-bill tasks after a deposit.
+  const tasks = project.value.tasks.filter(task=>task.estimate_id===e.id)
+  if (balance===e.amount_cents && tasks.length===(e.lines?.length || 1) &&
+      total(tasks)===balance && tasks.every(task=>task.billing)) {
+    return tasks.map(task=>({
+      estimate_id:e.id, service_id:task.billing.service_id, quantity:Number(task.billing.quantity),
+      rate:(task.billing.rate_cents/100).toFixed(2),
+      description:Array.from(task.description ?? '').slice(0,250).join(''), warranty:false
+    }))
+  }
+  // Older conversions can lack a complete task snapshot. Use the approved estimate in that case.
   if (!e.lines?.length || balance!==e.amount_cents) return [{
     estimate_id:e.id, service_id:0, quantity:1, rate:(balance/100).toFixed(2),
     description:(balance===e.amount_cents ? e.scope : 'Remaining balance · '+e.title).slice(0,250), warranty:false
