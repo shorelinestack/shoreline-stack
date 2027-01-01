@@ -85,6 +85,51 @@ final class InvoiceDraftTest extends TestCase
             ->assertInertia(fn (Assert $page)=>$page->has('projects',1)->has('estimates',2)->has('customers',0));
     }
 
+    public function test_discounted_draft_retains_gross_and_applies_credit_once(): void
+    {
+        $this->actingAs($this->admin);
+        $draft = $this->draft();
+        $draft['lines'][0]['discounts'] = [
+            ['scope'=>'item','description'=>'Special rate','type'=>'fixed','value'=>'25'],
+            ['scope'=>'document','description'=>'Loyalty','type'=>'percent','value'=>'10'],
+        ];
+        $draft += ['credit_amount'=>'5','credit_label'=>'Courtesy'];
+        $this->post(self::WEB,$draft)->assertSessionHasNoErrors();
+        $row = $this->project->invoiceDrafts()->sole();
+        $this->assertSame(12001,$row->gross_cents);
+        $this->assertSame(8051,$row->amount_cents);
+        $payload = ['amount'=>'80.51','credit_amount'=>'5','credit_label'=>'Courtesy']+$this->invoice($row->id,1,$draft);
+        $this->post('/work/projects/'.$this->project->id.'/payments',$payload)->assertSessionHasNoErrors();
+        $this->assertSame(8051,Payment::sole()->amount_cents);
+        $print = $this->actingAs($this->owner)->get('/work/invoices/issued/'.Payment::sole()->id.'/print');
+        $print->assertOk()->assertSeeInOrder(['Special rate','−$25.00','Adjusted line total',
+            'After item discounts','$95.01','Loyalty','(10%)','−$9.50','Courtesy','−$5.00','Invoice total','$80.51']);
+        $this->assertSame(1,substr_count($print->getContent(),'Special rate'));
+        $this->assertSame(12001,Payment::sole()->gross_cents);
+    }
+
+    public function test_estimate_percentage_stays_with_its_group_and_excess_discounts_fail(): void
+    {
+        $this->actingAs($this->admin);
+        $first = $this->project->estimates()->sole();
+        $second = $first->replicate();
+        $second->request_id = (string) Str::uuid();
+        $second->save();
+        $draft = $this->draft();
+        $draft['lines'][0]['estimate_id'] = $first->id;
+        $draft['lines'][1]['estimate_id'] = $second->id;
+        $draft['lines'][0]['discounts'] = [
+            ['scope'=>'estimate','description'=>'Loyalty','type'=>'percent','value'=>'10'],
+            ['scope'=>'document','description'=>'Adjustment','type'=>'fixed','value'=>'111'],
+        ];
+        $this->post(self::WEB,$draft)->assertSessionHasErrors('lines.0.discounts.1.value');
+        $draft['lines'][0]['discounts'][1]['value'] = '25';
+        $this->post(self::WEB,$draft)->assertSessionHasNoErrors();
+        $row = $this->project->invoiceDrafts()->sole();
+        $this->assertSame(8501,$row->amount_cents);
+        $this->assertSame(2001,$row->lines[1]['subtotal_cents']);
+    }
+
     private function draft(): array
     {
         return [

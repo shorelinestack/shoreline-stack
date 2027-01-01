@@ -41,7 +41,9 @@ final class StudioMail
     public function inquiry(int $id, string $email): void
     {
         $reference = sprintf('INQ-%05d', $id);
-        $this->send(config('mail.studio'), 'New inquiry '.$reference, 'A new request is ready to review.', '/admin');
+        if (!AdminDigest::collect('inquiry')) {
+            $this->send(config('mail.studio'), 'New inquiry '.$reference, 'A new request is ready to review.', '/admin');
+        }
         $this->send($email, 'Shoreline Stack received your request', "Your reference is $reference. We’ll review your request and reply by email.", '/');
     }
 

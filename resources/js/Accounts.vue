@@ -1,4 +1,5 @@
 <script setup>
+import CompanyFields from './CompanyFields.vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
 import { CheckCircle2, Mail, LockKeyhole } from 'lucide-vue-next'
 import logo from './mark.svg?raw'
@@ -8,9 +9,10 @@ const props = defineProps(['setup', 'section', 'emailAvailable', 'profile', 'sta
 const titles = {profile: 'Your account', forgot: 'Forgot your password?', reset: props.setup ? 'Set up your account' : 'Reset your password', changed: 'Password updated'}
 const details = useForm({
   name: props.profile?.name, email: props.profile?.email,
+  company: props.profile?.company ?? '', company_website: props.profile?.company_website ?? '',
   phone: props.profile?.phone, current_password: ''
 })
-const recovery = useForm({email: props.email || '', token: props.token, password: '', password_confirmation: ''})
+const recovery = useForm({...(props.setup?{setup:true,company:'',company_website:'',phone:''}:{}),email: props.email || '', token: props.token, password: '', password_confirmation: ''})
 const change = useForm({current_password: '', password: '', password_confirmation: ''})
 const verification = useForm({})
 
@@ -42,7 +44,7 @@ function submitRecovery() {
         <button v-else :disabled="verification.processing" @click="verification.post('/email/verification-notification')">{{verification.processing ? 'Sending…' : 'Resend link'}}</button>
       </template>
     </div>
-    <OrganizationForm v-if="!$page.props.studio" :key="organization?.id??0" :organization="organization" :company="profile.company"/>
+    <OrganizationForm v-if="!$page.props.studio && organization" :key="organization?.id??0" :organization="organization" :company="profile.company"/>
     <form @submit.prevent="details.patch('/profile', { onFinish: () => { details.current_password='' } })">
       <label>Name<input v-model="details.name" required autocomplete="name" maxlength="100"></label>
       <label>Email<input type="email" v-model="details.email" required autocomplete="email" maxlength="254"></label>
@@ -50,6 +52,7 @@ function submitRecovery() {
         <input type="password" v-model="details.current_password" required autocomplete="current-password">
       </label>
       <div class="grid sm:grid-cols-2 gap-4">
+        <CompanyFields v-if="!organization && !$page.props.studio" :form="details"/>
         <label>Phone (optional)<input type="tel" v-model="details.phone" maxlength="40" autocomplete="tel"></label>
       </div>
       <div role="alert" v-for="(error, field) in details.errors" :key="field">{{ error }}</div>
@@ -75,6 +78,11 @@ function submitRecovery() {
     <form @submit.prevent="submitRecovery">
       <label>Email<input type="email" v-model="recovery.email" required autocomplete="email" maxlength="254"></label>
       <template v-if="section === 'reset'">
+        <template v-if="setup">
+          <small>Add any missing details now, or update them later in your profile.</small>
+          <CompanyFields :form="recovery"/>
+          <label>Phone (optional)<input type="tel" v-model.trim="recovery.phone" maxlength="40" autocomplete="tel"></label>
+        </template>
         <label>New password (12–72 characters)<input type="password" v-model="recovery.password" minlength="12" maxlength="72" required autocomplete="new-password"></label>
         <label>Confirm new password<input type="password" v-model="recovery.password_confirmation" required autocomplete="new-password"></label>
       </template>

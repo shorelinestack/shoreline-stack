@@ -82,6 +82,7 @@ watch(()=>page.url,close)
         <Link href="/logout" method="post" as="button" aria-label="Sign out" title="Sign out"><LogOut :size="19"/><span class="caption">Sign out</span></Link>
       </div>
     </aside>
+    <PreviewTabs/>
     <div class="content" :inert="drawer || undefined">
       <div class="bar">
         <button class="desktop" :aria-label="compact?'Expand sidebar':'Collapse sidebar'" @click="toggle"><PanelLeft :size="20"/></button>
@@ -91,7 +92,6 @@ watch(()=>page.url,close)
           <span aria-hidden="true">/</span><span aria-current="page">{{trail.current}}</span>
         </nav>
         <span v-else>{{ page.props.studio ? 'Administration' : 'My account' }}</span>
-        <PreviewTabs/>
         <button v-if="page.props.studio" class="bell" aria-label="Notifications" :aria-expanded="alerts" @click="alerts=!alerts"><Bell :size="20"/><i v-if="page.props.studio.new"/></button>
         <Link class="account" href="/profile" aria-label="Account settings"><b>{{account.name.charAt(0).toUpperCase()}}</b><span>{{account.name}}</span></Link>
         <div class="notifications" v-if="page.props.studio && alerts">
@@ -106,7 +106,7 @@ watch(()=>page.url,close)
 
 <style scoped>
 .studio{--rail:234px;display:grid;grid-template-columns:var(--rail) minmax(0,1fr);background:var(--wash);min-height:100vh}
-aside{display:flex;flex-direction:column;background:#102047;color:white;position:sticky;top:0;height:100dvh;overflow:auto;padding:0 14px;z-index:20}
+aside{display:flex;flex-direction:column;background:#102047;color:white;position:sticky;top:0;height:calc(100dvh - var(--dev-height,0px));overflow:auto;padding:0 14px;z-index:20}
 .wordmark,.group-links :is(a,button),.bar,.account{display:flex;align-items:center;gap:12px}
 .wordmark{height:70px;flex:none;color:white;font-size:18px;letter-spacing:-.6px;padding-left:9px;gap:8px}
 .wordmark b{color:#91beff}.wordmark :deep(svg){width:30px;height:30px}
