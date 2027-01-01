@@ -35,7 +35,7 @@ class PasswordController extends Controller
     public function edit(Request $request, string $token): Response
     {
         return Inertia::render('Accounts', [
-            'section' => 'reset',
+            'section' => 'reset', 'setup'=>$request->boolean('setup'),
             'token' => $token,
             'email' => $request->string('email')->toString(),
         ]);

@@ -237,14 +237,16 @@ class AdminController extends Controller
             }
         });
 
-        $notice = $id === null ? 'Customer created.' : 'Customer updated.';
-        if ($id === null || $emailChanged) {
+        $notice = $project ? 'Customer and project created.' : ($id === null ? 'Customer created.' : 'Customer updated.');
+        if ($id === null) {
+            $notice .= app(\App\Services\StudioMail::class)->setup($user);
+        } elseif ($emailChanged) {
             $notice .= ' Ask the customer to use Forgot password to set a password.';
         }
 
         if ($workspace) {
             return to_route($project && $request->boolean('add_estimate') ? 'estimates.create' : 'work', ['customer' => $user->id, 'project' => $project?->id])
-                ->with('work_notice', $project ? 'Customer and project created. Ask the customer to use Forgot password to set a password.' : $notice);
+                ->with('work_notice', $notice);
         }
 
         return ($id === null ? redirect('/admin/customers/'.$user->id) : back())->with('admin_notice', $notice);

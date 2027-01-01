@@ -119,7 +119,7 @@ function reuse(entry) {
             <Link v-if="assigned" :href="'/admin/customers/' + assigned.id">View customer →</Link>
             <template v-else>
               <button v-if="!match && !linking" type="button" class="btn secondary small" :disabled="busy || settings.isDirty" @click="createCustomer">
-                <UserPlus :size="16"/> Create customer
+                <UserPlus :size="16"/> Create customer &amp; send setup link
               </button>
               <button type="button" class="btn secondary small" :disabled="busy" @click="linking=!linking; settings.user_id=null">{{linking?'Cancel link':'Link existing customer'}}</button>
               <small v-if="match">Existing account found for {{match.email}}</small>
@@ -156,7 +156,7 @@ function reuse(entry) {
             </div>
           </template>
           <p v-else-if="inquiry.project_id">Linked project unavailable.</p>
-          <p v-else-if="guest && canBegin">We’ll create a customer record for <strong>{{inquiry.name}}</strong> ({{inquiry.email}}) and open an estimate with the title and scope filled in. Nothing is sent until you select Send estimate.</p>
+          <p v-else-if="guest && canBegin">We’ll create a customer record for <strong>{{inquiry.name}}</strong> ({{inquiry.email}}) and open an estimate with the title and scope filled in. We’ll email the customer a password setup link now. The estimate stays private until you send it.</p>
           <p v-else-if="!assigned && match">This email matches an existing account. Confirm the customer using Link existing customer above before creating an estimate.</p>
           <p v-else-if="!assigned">No project linked yet.</p>
           <p v-else-if="!assigned.is_active">This customer account is inactive.</p>

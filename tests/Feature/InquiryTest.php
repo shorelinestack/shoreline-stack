@@ -34,6 +34,7 @@ class InquiryTest extends TestCase
 
     public function test_guest_estimate_creates_customer_only_and_requires_explicit_link_for_matches(): void
     {
+        Notification::fake();
         $this->actingAs($this->admin);
         $url = "/work/inquiries/$this->id/estimate";
         $data = ['create_customer'=>true];
@@ -42,10 +43,12 @@ class InquiryTest extends TestCase
         $this->assertDatabaseMissing('projects', ['user_id'=>$existing->id]);
         DB::table('inquiries')->where('id',$this->id)->update(['email'=>'new@example.test','status'=>'archived']);
         $this->post($url, $data)->assertSessionHasErrors('inquiry');
+        Notification::assertNothingSent();
         $this->assertDatabaseMissing('users', ['email'=>'new@example.test']);
         DB::table('inquiries')->where('id',$this->id)->update(['status'=>'new']);
         $this->post($url, $data)->assertSessionHasNoErrors()->assertRedirect();
         $customer = User::where('email','new@example.test')->sole();
+        Notification::assertSentToTimes($customer, \App\Notifications\CustomerSetup::class, 1);
         $this->assertSame('Alex Lee', $customer->name);
         $this->assertFalse((bool) $customer->is_admin);
         $this->assertNull($customer->email_verified_at);
@@ -162,7 +165,7 @@ class InquiryTest extends TestCase
                 ->has('accounts', 1)->missing('accounts.0.password')->missing('accounts.0.admin_notes'));
     }
 
-    public function test_conversion_preserves_guest_details_without_sending_mail_or_claiming_other_requests(): void
+    public function test_conversion_preserves_guest_details_and_invites_only_the_new_customer(): void
     {
         Notification::fake();
         $other = DB::table('inquiries')->insertGetId([
@@ -178,7 +181,7 @@ class InquiryTest extends TestCase
         $this->assertDatabaseHas('inquiries', ['id' => $other, 'user_id' => null]);
         $this->post("$this->url/customer")->assertSessionHasErrors('user_id');
         $this->assertDatabaseCount('inquiry_history', 1);
-        Notification::assertNothingSent();
+        Notification::assertSentToTimes($customer, \App\Notifications\CustomerSetup::class, 1);
     }
 
     public function test_existing_customer_requires_explicit_assignment_and_history_remains_private(): void

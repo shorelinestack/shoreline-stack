@@ -51,10 +51,10 @@ class InquiryController extends Controller
 
     public function customer(int $id, \App\Services\ProjectWorkflow $workflow): RedirectResponse
     {
-        $workflow->createInquiryCustomer($id);
+        $customer = $workflow->createInquiryCustomer($id);
 
         return redirect("/admin/inquiries/$id")->with('admin_notice',
-            'Customer created and linked. No email sent. They can use Forgot password to set a password.');
+            'Customer created and linked.'.app(\App\Services\StudioMail::class)->setup($customer));
     }
 
     public function note(Request $request, int $id): RedirectResponse

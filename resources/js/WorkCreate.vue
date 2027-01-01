@@ -128,7 +128,7 @@ function toggleCustomer() {
         <small>Customers can see these details. Leave any unknown dates or links blank.</small>
       </fieldset>
       <label v-if="personForm.title" class="flex items-center gap-2"><input type="checkbox" style="width:auto" v-model="addEstimate">Add estimate after creating the project</label>
-      <small>No email is sent. The customer can set a password using Forgot password.</small>
+      <small>The new customer will receive an email to set their password.</small>
       <small v-if="customer">Creating a customer switches workspaces and clears unsaved forms for {{customer.name}}.</small>
       <div v-for="(message, field) in personForm.errors" :key="field" role="alert">{{message}}</div>
       <button class="btn small justify-self-start" :disabled="personForm.processing">{{personForm.title ? 'Create customer and project' : 'Create customer'}}</button>

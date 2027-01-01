@@ -4,8 +4,8 @@ import { CheckCircle2, Mail, LockKeyhole } from 'lucide-vue-next'
 import logo from './mark.svg?raw'
 import OrganizationForm from './OrganizationForm.vue'
 
-const props = defineProps(['section', 'emailAvailable', 'profile', 'status', 'email', 'token','organization'])
-const titles = {profile: 'Your account', forgot: 'Forgot your password?', reset: 'Reset your password', changed: 'Password updated'}
+const props = defineProps(['setup', 'section', 'emailAvailable', 'profile', 'status', 'email', 'token','organization'])
+const titles = {profile: 'Your account', forgot: 'Forgot your password?', reset: props.setup ? 'Set up your account' : 'Reset your password', changed: 'Password updated'}
 const details = useForm({
   name: props.profile?.name, email: props.profile?.email,
   phone: props.profile?.phone, current_password: ''
@@ -79,7 +79,7 @@ function submitRecovery() {
         <label>Confirm new password<input type="password" v-model="recovery.password_confirmation" required autocomplete="new-password"></label>
       </template>
       <div role="alert" v-for="(error, field) in recovery.errors" :key="field">{{ error }}</div>
-      <button class="btn" :disabled="recovery.processing">{{ section === 'forgot' ? 'Email me a reset link' : 'Reset password' }}</button>
+      <button class="btn" :disabled="recovery.processing">{{ section === 'forgot' ? 'Email me a reset link' : setup ? 'Set password' : 'Reset password' }}</button>
     </form>
     <Link v-if="section === 'reset'" class="inline-block mt-4" href="/forgot-password">Request a new link</Link>
   </template>

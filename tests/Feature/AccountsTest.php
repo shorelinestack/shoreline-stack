@@ -26,6 +26,29 @@ class AccountsTest extends TestCase
         $this->withoutVite();
     }
 
+    public function test_new_customer_can_set_a_password_once_without_auto_verification(): void
+    {
+        $admin = User::factory()->create(['is_admin'=>true]);
+        $data = ['name'=>'Alex', 'email'=>'alex+new@example.test'];
+        $this->actingAs($admin)->post('/admin/customers',$data)->assertSessionHasNoErrors();
+        $customer = User::whereEmail($data['email'])->sole();
+        $this->patch('/admin/customers/'.$customer->id,$data)->assertSessionHasNoErrors();
+        $this->post('/admin/customers',['name'=>'Inactive','email'=>'inactive@example.test','is_active'=>false]);
+        Notification::assertCount(1);
+        $setup = Notification::sent($customer, \App\Notifications\CustomerSetup::class)->sole()->toMail($customer);
+        $this->assertSame('Set Up Your Account',$setup->actionText);
+        parse_str(parse_url($setup->actionUrl, PHP_URL_QUERY),$query);
+        $this->assertSame($customer->email,$query['email']);
+        auth()->logout();
+        $this->get($setup->actionUrl)->assertOk();
+        $payload = ['token'=>basename(parse_url($setup->actionUrl,PHP_URL_PATH)), 'email'=>$query['email'],
+            'password'=>self::NEW_PASSWORD, 'password_confirmation'=>self::NEW_PASSWORD];
+        $this->post('/reset-password',$payload)->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check(self::NEW_PASSWORD,$customer->fresh()->password));
+        $this->assertFalse($customer->fresh()->hasVerifiedEmail());
+        $this->post('/reset-password',$payload)->assertSessionHasErrors('email');
+    }
+
     private function verificationLink(User $user): string
     {
         return URL::temporarySignedRoute('verification.verify', now()->addHour(), [
