@@ -298,7 +298,12 @@ class WorkController extends Controller
             'lines.*.warranty'=>'sometimes|boolean|declined',
         ]);
         $id = $this->workflow->saveDraft($data);
-        return to_route('estimates.create',['draft'=>$id])->with('work_notice','Draft saved. Only administrators can see it.');
+        $params = ['draft'=>$id];
+        $tab = $request->query('tab');
+        if (in_array($tab,['milestones','services','discounts','payment','requirements','completion'],true)) {
+            $params['tab'] = $tab;
+        }
+        return to_route('estimates.create',$params)->with('work_notice','Draft saved. Only administrators can see it.');
     }
 
     public function sendEstimate(Request $request): RedirectResponse

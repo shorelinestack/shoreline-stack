@@ -51,7 +51,8 @@ if (!source && !props.savedDraft) {
 }
 const scopeEditor = ref(null)
 const tabs=['Estimate','Milestones','Services','Discounts','Payment','Requirements','Completion']
-const active=ref(0)
+const initialTab=new URLSearchParams(location.search).get('tab')
+const active=ref(props.savedDraft ? Math.max(0,tabs.findIndex(t=>t.toLowerCase()===initialTab)) : 0)
 const editorForm=ref(null)
 function selectTab(index) {
   active.value=index
@@ -229,7 +230,7 @@ function toggleCustomer() {
           </section>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
           <div class="estimate-actions">
-            <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors',onError})">Save draft</button>
+            <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts?tab='+tabs[active].toLowerCase(),{preserveState:'errors',preserveScroll:true,onError})">Save draft</button>
             <button class="btn small" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
           </div>
       </form>
