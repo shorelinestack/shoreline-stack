@@ -7,9 +7,10 @@ const dialog=ref(null)
 const url=v=>'/work/estimates/create?customer='+props.offer.user_id+'&revision='+props.offer.id+'&restore='+v+(props.offer.inquiry_id?'&inquiry='+props.offer.inquiry_id:'')
 </script>
 <template>
-  <button v-if="offer.versions?.length>1" type="button" class="history-link" @click="dialog.showModal()">Version history</button>
+  <button v-if="offer.versions?.length>1 || offer.pending_version" type="button" class="history-link" @click="dialog.showModal()">Version history</button>
   <dialog ref="dialog" aria-label="Version history">
     <header><strong>Estimate #{{offer.id}} · Version history</strong><button class="btn small secondary" @click="dialog.close()">Close</button></header>
+    <p v-if="offer.pending_version">v{{offer.pending_version}} · Private draft</p>
     <details v-for="v in [...(offer.versions??[])].reverse()" :key="v.version">
       <summary>v{{v.version}} · {{v.version===offer.current_version?'Current':'Superseded'}} · {{v.snapshot.title}}</summary>
       <EstimateSummary :offer="v.snapshot"/>

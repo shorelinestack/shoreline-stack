@@ -94,9 +94,11 @@ class AdminController extends Controller
         $query->select('u.name', 'e.user_id', 'e.title');
         if ($section === 'estimates' && $request->boolean('drafts')) {
             $query = DB::table('estimate_drafts as e')->join('users as u','u.id','=','e.user_id')
-                ->selectRaw("u.name, e.user_id, e.title, e.id, 'draft' as status, e.updated_at as date, NULL as amount_cents")
+                ->whereNull('e.archived_at')
+                ->selectRaw("u.name, e.user_id, e.title, e.id, e.estimate_id, e.pending_version, 'draft' as status, e.updated_at as date, NULL as amount_cents")
                 ->orderByDesc('e.updated_at');
         } elseif ($section === 'estimates') {
+            $query->selectSub(DB::table('estimate_drafts')->select('pending_version')->whereColumn('estimate_id','e.id'),'pending_version');
             $query->addSelect('e.current_version','e.project_id', 'e.id', 'e.status', 'e.amount_cents', 'e.due_date as date')->orderByDesc('e.id');
             if ($request->boolean('awaiting')) $query->where('e.status','accepted');
             elseif ($request->boolean('changes')) $query->where('e.status','needs_revision');

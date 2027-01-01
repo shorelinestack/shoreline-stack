@@ -441,7 +441,7 @@ function submit(form, path) {
               <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevisit(offer)"/></div>
               <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>
               <div v-if="canRevisit(offer)" class="actions">
-                <Link v-if="isAdmin" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
+                <Link v-if="isAdmin" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">{{offer.pending_version?'Resume draft v'+offer.pending_version:'Revise estimate'}}</Link>
                 <button v-else class="btn small" :disabled="decision.processing" @click="decide(offer.id,'reconsider')">Reconsider estimate</button>
               </div>
             </div>

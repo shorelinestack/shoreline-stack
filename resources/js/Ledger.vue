@@ -26,6 +26,10 @@ function recordRow(r) {
     if(r.estimate_id) note+=' · Estimate #'+r.estimate_id
     if(Number(r.warranty_cents)||Number(r.credit_cents)) note+=' · Service value '+money.format(r.gross_cents/100)+' · Covered '+money.format((Number(r.warranty_cents)+Number(r.credit_cents))/100)
   }
+  if(props.section==='estimates' && r.pending_version) {
+    if(r.status==='draft') note='Estimate #'+r.estimate_id
+    note+=' · Draft v'+r.pending_version
+  }
   return {href,note,cells:[r.title,r.name,r.status==='needs_revision'?'Changes requested':r.status.replaceAll('_',' '),r.date?.slice(0,10)||'—',r.amount_cents==null?'—':money.format(r.amount_cents/100)]}
 }
 </script>

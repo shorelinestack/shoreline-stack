@@ -26,9 +26,19 @@ class WorkController extends Controller
         $inquiry = null;
 
         $draft = null;
+        if ($admin && $request->routeIs('estimates.create') && !$request->filled('draft')
+            && $request->filled('revision') && !$request->filled('restore')) {
+            $pending = DB::table('estimate_drafts')->where('estimate_id',$request->integer('revision'))
+                ->where('user_id',$request->integer('customer'))->value('id');
+            if ($pending) $request->merge(['draft'=>$pending]);
+        }
         if ($admin && $request->routeIs('estimates.create') && $request->filled('draft')) {
             $record = DB::table('estimate_drafts')->find($request->integer('draft'));
             abort_unless($record, 404);
+            if ($record->archived_at) {
+                $original = decrypt($record->payload);
+                return to_route('estimates.show',$original['revision_of']);
+            }
             $draft = decrypt($record->payload);
             $draft['version'] = $record->version;
             $request->merge(['customer'=>$record->user_id,'revision'=>$draft['revision_of'] ?? null,
@@ -65,6 +75,10 @@ class WorkController extends Controller
                         ->where('version',$request->integer('restore'))->firstOrFail();
                     $revision->forceFill($prior->snapshot);
                     $revision->restored_from = $prior->version;
+                    $pending = DB::table('estimate_drafts')->where('estimate_id',$revision->id)->first();
+                    if ($pending) {
+                        $revision->replace_draft = ['request_id'=>$pending->request_id,'version'=>$pending->version];
+                    }
                 }
                 abort_if(!$revision->canRevise(), 409, 'This estimate is no longer available for revision.');
             }
@@ -134,7 +148,7 @@ class WorkController extends Controller
             'customers' => $customers,
             'customer' => $customer?->only($fields),
             'inquiry' => $inquiry,
-            'estimates' => $customer ? Estimate::with('versions.items')->where('user_id', $customer->id)->when($focus, fn ($q)=>$q->whereIn('project_id',$ids))->latest('id')->get() : [],
+            'estimates' => $customer ? Estimate::with('versions.items')->when($admin,fn($q)=>$q->withPendingVersion())->where('user_id', $customer->id)->when($focus, fn ($q)=>$q->whereIn('project_id',$ids))->latest('id')->get() : [],
             'projects' => $projects,
             'drafts' => $admin && $customer ? \App\Models\InvoiceDraft::whereNull('payment_id')->whereNull('cancelled_at')->whereNull('recorded_at')
                 ->whereIn('project_id', $ids)
@@ -352,6 +366,7 @@ class WorkController extends Controller
             return to_route('work', ['customer'=>$admin ? $estimate->user_id : null, 'project'=>$estimate->project_id,
                 'view'=>'estimates', 'tab'=>'estimates', 'detail'=>'estimate-'.$estimate->id]);
         }
+        if ($admin) $estimate->pending_version = DB::table('estimate_drafts')->where('estimate_id',$estimate->id)->value('pending_version');
         $customer = User::findOrFail($estimate->user_id);
         return Inertia::render('EstimateDetail', [
             'offer'=>$estimate, 'isAdmin'=>$admin, 'customer'=>$customer->only(['id','name','is_active']),

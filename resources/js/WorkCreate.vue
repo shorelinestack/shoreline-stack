@@ -43,6 +43,7 @@ const estimate = useForm({
     ...copyDiscounts(line),service_id: Number(line.service_id), quantity: Number(line.quantity),
     rate: (line.rate_cents/100).toFixed(2), description: line.description ?? ''
   })), request_id: crypto.randomUUID(), version:0,
+  ...source?.replace_draft,
   ...(props.savedDraft && {...props.savedDraft,scope:props.savedDraft.scope??'',terms:props.savedDraft.terms??'',
     amount:props.savedDraft.amount??'',due_date:props.savedDraft.due_date??''})
 })
@@ -133,7 +134,9 @@ function toggleCustomer() {
     <Link :href="back">← {{ inquiry ? 'Back to inquiry' : mode==='estimate' ? 'All estimates' : 'All projects' }}</Link>
     <h1>{{ title }}</h1>
     <section v-if="source" class="context">
-      <strong>Preparing v{{source.current_version+1}} · Sending a revision keeps the original in estimate history.</strong>
+      <strong>{{savedDraft?'Saved draft':'Preparing'}} · v{{source.current_version+1}}</strong>
+      <p>Customers see v{{source.current_version}} until you send this revision. Saving updates the same private draft.</p>
+      <p v-if="source.replace_draft" role="alert">Saving or sending this restored version will replace the pending draft.</p>
       <p v-if="estimate.restored_from">Restored from v{{estimate.restored_from}}. Review the details before sending.</p>
       <p v-if="source.change_request" class="whitespace-pre-wrap break-words">Requested changes · {{ source.change_request }}</p>
       <p v-if="source.declines?.at(-1)?.reason" class="whitespace-pre-wrap">Customer feedback · {{ source.declines.at(-1).reason }}</p>

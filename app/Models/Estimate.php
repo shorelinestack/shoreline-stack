@@ -13,6 +13,12 @@ class Estimate extends Model
 
     protected $hidden = ['request_id'];
 
+    public function scopeWithPendingVersion($query)
+    {
+        return $query->addSelect(['pending_version'=>\Illuminate\Support\Facades\DB::table('estimate_drafts')
+            ->select('pending_version')->whereColumn('estimate_id','estimates.id')]);
+    }
+
     public function versions(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(EstimateVersion::class)->orderBy('version');

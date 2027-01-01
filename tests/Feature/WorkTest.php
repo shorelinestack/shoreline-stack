@@ -355,6 +355,40 @@ final class WorkTest extends TestCase
         $this->assertDatabaseCount('estimates', 0);
     }
 
+    public function test_one_pending_revision_resumes_privately_until_sent(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $data=$this->offer();
+        unset($data['project_id']);
+        $this->actingAs($this->admin)->post('/work/estimates',$data)->assertSessionHasNoErrors();
+        $estimate=Estimate::sole();
+        $url='/work/estimates/'.$estimate->id;
+        $this->actingAs($this->owner)->post($url.'/decision',['decision'=>'needs_revision','reason'=>'Change terms'])->assertSessionHasNoErrors();
+        $draft=['request_id'=>(string)Str::uuid(),'base_version'=>1,'revision_of'=>$estimate->id,
+            'version'=>0,'terms'=>'Staff edits']+$data;
+        $save='/work/estimates/drafts';
+        $this->actingAs($this->admin)->post($save,$draft)->assertSessionHasNoErrors();
+        $other=['request_id'=>(string)Str::uuid()]+$draft;
+        $this->post($save,$other)->assertSessionHasErrors('version');
+        $this->post('/work/estimates',$other)->assertSessionHasErrors('version');
+        $draft['version']=1;
+        $draft['terms']='Preview first';
+        $this->post($save,$draft)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('estimate_drafts',1);
+        $this->assertDatabaseHas('estimate_drafts',['estimate_id'=>$estimate->id,'pending_version'=>2,'version'=>2]);
+        $this->get('/work/estimates/create?customer='.$this->owner->id.'&revision='.$estimate->id)
+            ->assertInertia(fn($p)=>$p->where('savedDraft.terms','Preview first')->where('savedDraft.version',2));
+        $this->get($url)->assertInertia(fn($p)=>$p->where('offer.pending_version',2));
+        $this->actingAs($this->owner)->get($url)->assertInertia(fn($p)=>$p->missing('offer.pending_version')
+            ->has('offer.versions',1)->where('offer.terms',$data['terms']));
+        $this->actingAs($this->admin)->post('/work/estimates',$draft)->assertSessionHasErrors('version');
+        $draft['version']=2;
+        $this->post('/work/estimates',$draft)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('estimate_drafts',0);
+        $this->assertSame('Preview first',$estimate->fresh()->activeVersion()->snapshot['terms']);
+        $this->assertSame(2,$estimate->fresh()->current_version);
+    }
+
     public function test_estimate_drafts_are_private_versioned_and_removed_when_sent(): void
     {
         Event::fake([WorkChanged::class]);
