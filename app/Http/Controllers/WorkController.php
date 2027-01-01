@@ -210,12 +210,17 @@ class WorkController extends Controller
             'create_customer' => 'sometimes|boolean',
             'user_id' => 'required_unless:create_customer,true|prohibited_if:create_customer,true|integer|min:1',
         ]);
-        $project = $request->boolean('create_customer')
-            ? $this->workflow->beginGuestEstimate($id)
-            : $this->workflow->beginEstimate($id, $request->integer('user_id'));
+        $customerId = $request->integer('user_id');
+        if ($request->boolean('create_customer')) {
+            [$customer, $project] = $this->workflow->beginGuestEstimate($id);
+            $customerId = $customer->id;
+            $request->session()->flash('work_notice', 'Customer created.'.app(\App\Services\StudioMail::class)->setup($customer));
+        } else {
+            $project = $this->workflow->beginEstimate($id, $customerId);
+        }
 
         return to_route('estimates.create', [
-            'customer' => DB::table('inquiries')->where('id',$id)->value('user_id'), 'project' => $project?->id, 'inquiry' => $id,
+            'customer' => $customerId, 'project' => $project?->id, 'inquiry' => $id,
         ]);
     }
 

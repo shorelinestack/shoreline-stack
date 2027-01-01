@@ -70,7 +70,7 @@ const rows=computed(()=>props.records.data.map(r=>({
         <label>Email<input type="email" v-model="customer.email" required maxlength="254"></label>
         <label>Phone<input type="tel" v-model="customer.phone" maxlength="40"></label>
       </div>
-      <small>Customers set their own password through Forgot password. No email is sent here.</small>
+      <small>New active customers receive a link to set their password.</small>
       <label>Account access<select v-model="customer.is_active"><option :value="true">Active</option><option :value="false">Inactive</option></select></label>
       <div v-for="(message, field) in customer.errors" :key="field" role="alert">{{ message }}</div>
       <button class="btn" :disabled="customer.processing">Create customer</button>

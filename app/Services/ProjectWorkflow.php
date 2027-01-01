@@ -54,11 +54,11 @@ final class ProjectWorkflow
         });
     }
 
-    public function beginGuestEstimate(int $id): ?Project
+    public function beginGuestEstimate(int $id): array
     {
         return DB::transaction(function () use ($id) {
             $customer = $this->createInquiryCustomer($id);
-            return $this->beginEstimate($id, $customer->id);
+            return [$customer, $this->beginEstimate($id, $customer->id)];
         });
     }
 
