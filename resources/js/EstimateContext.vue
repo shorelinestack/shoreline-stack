@@ -13,7 +13,7 @@ const rows = text => (text ?? '').split(/\r?\n/).filter(line=>line.trim())
     <template v-if="offer.milestones?.length">
       <h3>Milestones <small>Calendar days from project start</small></h3>
       <ol>
-        <li v-for="(m,i) in offer.milestones" :key="i"><span>{{m.title}}</span><b>Day {{m.days_from_start}}</b></li>
+        <li v-for="(m,i) in offer.milestones" :key="i"><span><strong>Milestone {{i+1}}</strong> · {{m.title}}</span><b>Day {{m.days_from_start}}</b></li>
       </ol>
     </template>
     <template v-for="(label,key) in {requirements:'Customer requirements',blockers:'Potential blockers'}" :key="key">
