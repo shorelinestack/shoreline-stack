@@ -95,7 +95,7 @@ class WorkController extends Controller
         $ids = $projects->pluck('id');
         $milestones = DB::table('project_milestones')->whereIn('project_id', $ids)
             ->orderByRaw('due_date IS NULL')->orderBy('due_date')->orderBy('id')
-            ->get(['id', 'project_id', 'title', 'due_date', 'status', 'completed_at'])->groupBy('project_id');
+            ->get(['id', 'project_id', 'title', 'due_date', 'days_from_start', 'status', 'completed_at'])->groupBy('project_id');
         $comments = DB::table('project_comments as c')->join('users as u', 'u.id', '=', 'c.user_id')
             ->whereIn('c.project_id', $ids)->orderByDesc('c.id')
             ->get(['c.id', 'c.project_id', 'c.body', 'c.milestone_id', 'c.created_at', 'u.name as author_name', 'u.is_admin'])->groupBy('project_id');
@@ -209,7 +209,18 @@ class WorkController extends Controller
         $data = $request->validate([
             'start_date' => 'present|nullable|date_format:Y-m-d',
         ]);
-        $project->forceFill($data)->save();
+        DB::transaction(function () use ($project,$data) {
+            $locked = Project::lockForUpdate()->findOrFail($project->id);
+            $locked->forceFill($data)->save();
+            $start = $locked->start_date ? \Carbon\CarbonImmutable::parse($locked->start_date) : null;
+            $pending = DB::table('project_milestones')->where('project_id',$project->id)
+                ->whereNotNull('days_from_start')->whereNull('completed_at')->lockForUpdate()->get();
+            foreach ($pending as $item) {
+                DB::table('project_milestones')->where('id',$item->id)->update([
+                    'due_date'=>$start?->addDays($item->days_from_start)->toDateString(),'updated_at'=>now(),
+                ]);
+            }
+        });
 
         return $this->customerPage($project, 'Project details saved.');
     }
@@ -263,9 +274,20 @@ class WorkController extends Controller
         return $this->afterProject($request, $project, 'Project created.');
     }
 
+    private const SCHEDULE = [
+        'requirements'=>'nullable|string|max:4000',
+        'blockers'=>'nullable|string|max:4000',
+        'estimated_start'=>'nullable|date_format:Y-m-d',
+        'milestones'=>'sometimes|array|list|max:50',
+        'milestones.*'=>'array:title,days_from_start',
+        'milestones.*.title'=>'required|string|max:160',
+        'milestones.*.days_from_start'=>'required|integer|between:0,3650',
+    ];
+
     public function saveEstimateDraft(Request $request): RedirectResponse
     {
         $data = $request->validate([
+            ...self::SCHEDULE,
             'base_version'=>'nullable|integer|min:1','restored_from'=>'nullable|integer|min:1',
             'request_id'=>'required|uuid','version'=>'required|integer|min:0',
             'user_id'=>'required|integer|min:1','project_id'=>'nullable|integer|min:1',
@@ -285,6 +307,7 @@ class WorkController extends Controller
             'version'=>'sometimes|integer|min:0',
             'request_id' => 'nullable|uuid',
             'user_id' => 'required|integer|min:1',
+            ...self::SCHEDULE,
             'base_version'=>'nullable|integer|min:1','restored_from'=>'nullable|integer|min:1',
             'revision_of' => 'nullable|integer|min:1',
             'inquiry_id' => 'nullable|integer|min:1',
@@ -298,6 +321,15 @@ class WorkController extends Controller
             'due_date' => 'required|date_format:Y-m-d|after_or_equal:today',
         ]);
 
+        $data += ['estimated_start'=>null,'requirements'=>null,'blockers'=>null];
+        $data['milestones'] ??= [];
+        if ($data['estimated_start']) {
+            $last = max([0,...array_column($data['milestones'],'days_from_start')]);
+            $earliest = \Carbon\CarbonImmutable::parse($data['estimated_start'])->addDays((int)$last);
+            if ($earliest->gt($data['due_date'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['due_date'=>'Completion must be on or after the start and the last milestone.']);
+            }
+        }
         $estimate = $this->workflow->sendEstimate($data);
         if (!$estimate->project_id) return to_route('estimates.show', $estimate)->with('work_notice','Estimate available to the customer.');
 

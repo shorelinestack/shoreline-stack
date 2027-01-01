@@ -343,6 +343,15 @@ final class ProjectWorkflow
             ]);
             $offer->forceFill($accepted->snapshot);
             EstimateTasks::copyMissing($offer);
+            foreach ($offer->milestones ?? [] as $milestone) {
+                DB::table('project_milestones')->insert($milestone + [
+                    'project_id'=>$project->id,
+                    'due_date'=>$project->start_date
+                        ? \Carbon\CarbonImmutable::parse($project->start_date)->addDays($milestone['days_from_start'])->toDateString()
+                        : null,
+                    'created_at'=>now(), 'updated_at'=>now(),
+                ]);
+            }
             if ($inquiry) {
                 DB::table('inquiries')->where('id', $inquiry->id)->update(['project_id'=>$project->id,'updated_at'=>now()]);
                 InquiryHistory::append($inquiry->id, ['type'=>'activity','body'=>"Converted estimate #{$offer->id} into tasks on project #{$project->id}."]);
@@ -523,9 +532,11 @@ final class ProjectWorkflow
         $record = $model::where('request_id', $attributes['request_id'])->first();
         if ($record) {
             foreach ($attributes as $field => $value) {
-                $changed = $field === 'lines'
-                    ? ServiceLines::inputs($record->lines ?? []) !== ($value ?? [])
-                    : (string) $record->$field !== (string) $value;
+                $changed = match ($field) {
+                    'milestones'=>($record->milestones ?? []) != ($value ?? []),
+                    'lines'=>ServiceLines::inputs($record->lines ?? []) !== ($value ?? []),
+                    default=>(string) $record->$field !== (string) $value,
+                };
                 if ($changed) {
                     throw ValidationException::withMessages(['request_id' => 'This submission has changed. Reload and try again.']);
                 }

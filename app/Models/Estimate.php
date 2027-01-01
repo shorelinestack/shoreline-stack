@@ -7,9 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Estimate extends Model
 {
-    protected $casts = ['lines' => 'array', 'declines' => 'array'];
+    protected $casts = ['milestones'=>'array','lines' => 'array', 'declines' => 'array'];
 
-    protected $fillable = ['project_id', 'lines', 'request_id', 'user_id', 'inquiry_id', 'title', 'scope', 'terms', 'due_date', 'amount_cents'];
+    protected $fillable = ['requirements','blockers','estimated_start','milestones','project_id', 'lines', 'request_id', 'user_id', 'inquiry_id', 'title', 'scope', 'terms', 'due_date', 'amount_cents'];
 
     protected $hidden = ['request_id'];
 
@@ -39,7 +39,7 @@ class Estimate extends Model
             'restored_from'=>$restored, 'status'=>$this->status,
             'change_request'=>$this->change_request, 'declines'=>$this->declines,
             'decided_at'=>$this->decided_at,
-            ...$this->only(['title','scope','terms','due_date','amount_cents']),
+            ...$this->only(['title','scope','terms','requirements','blockers','estimated_start','milestones','due_date','amount_cents']),
         ]);
         foreach ($this->lines ?? [] as $position=>$line) {
             $discounts = $line['discounts'] ?? [];

@@ -220,6 +220,24 @@ final class WorkTest extends TestCase
         $this->assertSame(3000,$snapshot['lines'][1]['discounts'][0]['amount_cents']);
     }
 
+    public function test_schedule_follows_the_accepted_version_and_actual_kickoff(): void
+    {
+        Event::fake([WorkChanged::class]);
+        $this->actingAs($this->admin);
+        $data = $this->offer() + ['estimated_start'=>today()->toDateString(),
+            'requirements'=>'Provide images','blockers'=>'Domain approval',
+            'milestones'=>[['title'=>'Preview','days_from_start'=>3]]];
+        $this->post('/work/estimates',['due_date'=>today()->addDay()->toDateString()]+$data)->assertSessionHasErrors('due_date');
+        $this->post('/work/estimates',$data)->assertSessionHasNoErrors();
+        $offer = Estimate::sole();
+        $this->assertSame('Provide images',$offer->activeVersion()->snapshot['requirements']);
+        $this->actingAs($this->owner)->post('/work/estimates/'.$offer->id.'/decision',['decision'=>'accepted','estimate_version'=>1])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post('/work/estimates/'.$offer->id.'/convert',['project_id'=>$offer->project_id])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('project_milestones',['title'=>'Preview','due_date'=>null,'days_from_start'=>3]);
+        $this->patch('/work/projects/'.$offer->project_id,['start_date'=>'2031-01-01'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('project_milestones',['title'=>'Preview','due_date'=>'2031-01-04']);
+    }
+
     private function offer(): array
     {
         $project = $this->owner->projects()->first() ?? $this->owner->projects()->create(['title'=>'Inventory integration']);

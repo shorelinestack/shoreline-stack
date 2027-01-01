@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class EstimateVersion extends Model
 {
     public $timestamps = false;
-    protected $casts = ['declines'=>'array','version'=>'integer'];
+    protected $casts = ['milestones'=>'array','declines'=>'array','version'=>'integer'];
     protected $hidden = ['request_id','legacy_id'];
     protected $guarded = ['id'];
     protected $appends = ['snapshot'];
@@ -35,6 +35,6 @@ class EstimateVersion extends Model
                 'scope'=>$item ? 'item' : 'document',
             ] + $discount->toArray();
         }
-        return $this->only(['title','scope','terms','due_date','amount_cents']) + ['lines'=>$lines];
+        return $this->only(['title','scope','terms','requirements','blockers','estimated_start','milestones','due_date','amount_cents']) + ['lines'=>$lines];
     }
 }

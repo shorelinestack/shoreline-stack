@@ -59,6 +59,10 @@ watch(total, cents => {
   if (props.form.lines.length) props.form.amount = cents == null ? '' : format(cents)
 })
 
+function fixedPrice() {
+  manual = props.form.amount
+  props.form.lines.push({service_id:0,quantity:1,rate:manual,description:'',discounts:[]})
+}
 async function add() {
   if (!props.form.lines.length) manual = props.form.amount
   props.form.lines.push({...(props.estimates.length ? {estimate_id:props.estimates[0].id} : {}),service_id:'', quantity:1, rate:'', description:'', ...(props.invoice ? {warranty:false} : {})})
@@ -95,15 +99,16 @@ function select(line, value) {
 </script>
 
 <template>
-  <div v-if="catalog.length || form.lines.length" ref="panel" class="service-lines">
+  <div v-if="catalog.length || form.lines.length" ref="panel" class="service-lines" :class="{sections:!invoice}">
+    <section :class="{block:!invoice,flat:invoice}">
     <div class="spread">
-      <strong>Services</strong>
+      <strong v-if="invoice">Services</strong><h2 v-else>Services</h2>
       <button ref="addButton" type="button" class="add" :disabled="form.processing || form.lines.length >= 25" @click="add">
         <Plus :size="16" aria-hidden="true"/> Add service
       </button>
     </div>
-    <small v-if="!form.lines.length">Enter one amount below or add services to calculate it.</small>
-    <small v-else>Rates apply only to this document. Remove all services to enter a single amount.</small>
+    <small v-if="!form.lines.length && !invoice">Enter one amount under Payment or add services to calculate it.</small>
+    <small v-else-if="form.lines.length">Rates apply only to this document. Remove all services to enter a single amount.</small>
     <fieldset :class="{compact:!invoice}" v-for="(line,index) in form.lines" :key="index" :disabled="form.processing">
       <legend class="sr-only">Service {{index+1}}</legend>
       <div class="spread">
@@ -143,9 +148,22 @@ function select(line, value) {
       <small v-if="services.get(line.service_id)?.tax_note" class="tax-note"><b>Private tax note</b> · {{ services.get(line.service_id).tax_note }}</small>
       <strong class="subtotal"><span v-if="!invoice">Total</span>{{lineValue(line) == null ? '—' : usd.format(lineValue(line)/100)}}</strong>
       <small v-if="line.warranty && lineValue(line)">Covered value {{usd.format(lineValue(line)/100)}} · {{line.quantity}} {{line.quantity === 1 ? 'hour' : 'hours'}} · $0.00 due</small>
-      <DiscountEditor :line="line" scope="item" label="Item discount"/>
+      <DiscountEditor v-if="invoice" :line="line" scope="item" label="Item discount"/>
       <DiscountEditor :line="line" scope="estimate" :label="'Estimate #'+line.estimate_id+' discount'"/>
     </fieldset>
+    </section>
+    <section :class="{block:!invoice,flat:invoice}">
+    <template v-if="!invoice">
+      <h2>Discounts</h2>
+      <template v-if="!form.lines.length">
+        <small>Add services or use a fixed price to apply discounts.</small>
+        <button type="button" @click="fixedPrice">Use fixed price</button>
+      </template>
+      <div v-for="(line,i) in form.lines" :key="i">
+        <strong>Item {{i+1}} · {{services.get(line.service_id)?.name || 'Choose a service'}}</strong>
+        <DiscountEditor :line="line" scope="item" label="Item discount"/>
+      </div>
+    </template>
     <DiscountEditor v-if="form.lines.length" :line="form.lines[0]" scope="document" :label="invoice?'Invoice discount':'Estimate discount'"/>
     <small v-if="prices.rows.length">Item discounts apply first. Each percentage at the same level uses the same starting amount.</small>
     <template v-if="invoice && form.lines.length">
@@ -167,7 +185,7 @@ function select(line, value) {
       <small v-else-if="form.credit_label.trim() && !credit">Enter a positive amount or clear the credit reason.</small>
       <small v-else-if="!form.credit_label.trim() && credit">Enter the coupon or credit reason to show on the invoice.</small>
     </template>
-    <div v-if="form.lines.length" class="totals" aria-live="polite">
+    <div v-if="form.lines.length && (invoice || prices.rows.length)" class="totals" aria-live="polite">
       <template v-if="invoice || prices.rows.length">
         <div class="spread"><span>Original subtotal</span><b>{{gross == null ? '—' : usd.format(gross/100)}}</b></div>
         <div class="spread" v-if="warrantyCredit"><span>90-day warranty credit</span><b>−{{usd.format(warrantyCredit/100)}}</b></div>
@@ -179,6 +197,7 @@ function select(line, value) {
         <strong>{{ total == null ? '—' : usd.format(total/100) }}</strong>
       </div>
     </div>
+    </section>
   </div>
 </template>
 
@@ -211,4 +230,8 @@ label,input,select{min-width:0;max-width:100%;font-size:14px}
   .compact .description{grid-column:1}
   .compact .subtotal{grid-column:2}
 }
+.flat{display:contents}
+.service-lines.sections{padding:0;background:none;gap:18px}
+.block{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);padding:clamp(16px,3vw,26px);background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.block h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
 </style>

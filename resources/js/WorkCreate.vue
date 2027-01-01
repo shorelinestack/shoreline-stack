@@ -2,6 +2,7 @@
 import {ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
 import RecordTable from './RecordTable.vue'
+import MilestoneFields from './MilestoneFields.vue'
 import ScopeEditor from './ScopeEditor.vue'
 import {preset,copyDiscounts} from './discounts'
 import ServiceLines from './ServiceLines.vue'
@@ -34,6 +35,8 @@ const estimate = useForm({
   revision_of: source?.id, base_version: source?.current_version, restored_from: source?.restored_from,
   project_id: projectId,
   user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? defaultTitle, scope: source?.scope ?? props.inquiry?.message ?? '',
+  milestones:(source?.milestones ?? []).map(m=>({...m})),
+  estimated_start:source?.estimated_start ?? '', requirements:source?.requirements ?? '', blockers:source?.blockers ?? '',
   terms: source?.terms ?? '', due_date: source?.due_date ?? '', amount: source ? (source.amount_cents/100).toFixed(2) : '',
   lines: (source?.lines ?? []).map(line => ({
     ...copyDiscounts(line),service_id: Number(line.service_id), quantity: Number(line.quantity),
@@ -42,9 +45,9 @@ const estimate = useForm({
   ...(props.savedDraft && {...props.savedDraft,scope:props.savedDraft.scope??'',terms:props.savedDraft.terms??'',
     amount:props.savedDraft.amount??'',due_date:props.savedDraft.due_date??''})
 })
+const defaults = props.discountCatalog.filter(d=>props.defaultDiscounts.includes(d.id)).map(d=>preset(d))
 if (!source && !props.savedDraft) {
-  const defaults = props.discountCatalog.filter(d=>props.defaultDiscounts.includes(d.id)).map(d=>preset(d))
-  if (defaults.length) estimate.lines.push({service_id:0,quantity:1,rate:'',description:'',discounts:defaults})
+  if (defaults.length) estimate.lines.push({service_id:0,quantity:1,rate:'',description:'',discounts:defaults.map(d=>({...d}))})
 }
 const scopeEditor = ref(null)
 function sendEstimate() {
@@ -83,6 +86,12 @@ function toggleCustomer() {
         <section class="context summary" aria-labelledby="customer-title">
           <h2 id="customer-title">Customer</h2>
           <strong>{{customer.name}}</strong>
+          <div v-if="defaults.length" class="loyalty">
+            <b>Default discounts</b>
+            <span v-for="d in defaults" :key="d.discount_id">{{d.description}} · {{d.type==='fixed'?'$'+d.value:d.value+'%'}}
+              {{estimate.lines.some(l=>l.discounts?.some(a=>a.discount_id===d.discount_id))?'':'(not applied)'}}
+            </span>
+          </div>
           <div class="flex flex-wrap gap-x-5 gap-y-1">
             <a :href="'mailto:'+customer.email">{{customer.email}}</a>
             <a v-if="customer.phone" :href="'tel:'+customer.phone">{{customer.phone}}</a>
@@ -162,15 +171,30 @@ function toggleCustomer() {
         <button class="btn" :disabled="!linkForm.project_id || linkForm.processing">Link project</button>
       </form>
       <form v-else data-testid="estimate-form" @submit.prevent="sendEstimate">
-          <h2>Estimate</h2>
-          <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
-          <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
+          <section class="block">
+            <h2>Estimate</h2>
+            <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
+            <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
+            <label>Estimated start<input name="estimated_start" type="date" v-model="estimate.estimated_start"></label>
+            <div class="pair">
+              <label>Customer requirements<textarea v-model="estimate.requirements" placeholder="Content, photos, access…" rows="2" maxlength="4000"/></label>
+              <label>Potential blockers<textarea v-model="estimate.blockers" placeholder="Third-party approvals…" rows="2" maxlength="4000"/></label>
+            </div>
+          </section>
+          <section class="block">
+            <h2>Milestones</h2>
+            <MilestoneFields v-model="estimate.milestones"/>
+          </section>
           <ServiceLines :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
-          <div class="pair">
-            <label>Amount (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
-            <label>Estimated completion<input name="due_date" v-model="estimate.due_date" type="date" required></label>
-          </div>
-          <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
+          <section class="block">
+            <h2>Payment</h2>
+            <label>Estimated total before tax (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
+            <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
+          </section>
+          <section class="block">
+            <h2>Completion</h2>
+            <label>Estimated completion<input name="due_date" v-model="estimate.due_date" :min="estimate.estimated_start || undefined" type="date" required></label>
+          </section>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
           <div class="estimate-actions">
             <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
@@ -182,6 +206,10 @@ function toggleCustomer() {
   </main>
 </template>
 <style scoped>
+form[data-testid=estimate-form]{padding:0;background:none;border:0}
+.block,.loyalty{display:grid;gap:14px;min-width:0;padding:clamp(16px,3vw,26px);background:var(--paper);border:1px solid var(--line);border-radius:16px}
+.loyalty{background:var(--wash);gap:4px;padding:12px;font-size:14px}
+
 .estimate-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
 @media(max-width:430px){.estimate-actions .btn{padding:8px;font-size:13px}}
 h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
