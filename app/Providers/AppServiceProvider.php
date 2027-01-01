@@ -19,6 +19,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (\App\Support\PreviewTabs::enabled()) {
+            \Inertia\Inertia::share('previewTabs', true);
+        }
         $this->app['mail.manager']->extend('graph', static fn (array $config) =>
             new \App\Mail\GraphTransport($config)
         );

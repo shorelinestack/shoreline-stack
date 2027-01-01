@@ -1,4 +1,5 @@
 <script setup>
+import PreviewTabs from './PreviewTabs.vue'
 import {computed, ref, watch} from 'vue'
 import {Link, usePage} from '@inertiajs/vue3'
 import {BookOpen, LayoutDashboard, Inbox, Users, FileText, BriefcaseBusiness, ReceiptText, CreditCard, Settings, UserRound, ExternalLink, LogOut, PanelLeft, Bell, Menu, X} from 'lucide-vue-next'
@@ -90,6 +91,7 @@ watch(()=>page.url,close)
           <span aria-hidden="true">/</span><span aria-current="page">{{trail.current}}</span>
         </nav>
         <span v-else>{{ page.props.studio ? 'Administration' : 'My account' }}</span>
+        <PreviewTabs/>
         <button v-if="page.props.studio" class="bell" aria-label="Notifications" :aria-expanded="alerts" @click="alerts=!alerts"><Bell :size="20"/><i v-if="page.props.studio.new"/></button>
         <Link class="account" href="/profile" aria-label="Account settings"><b>{{account.name.charAt(0).toUpperCase()}}</b><span>{{account.name}}</span></Link>
         <div class="notifications" v-if="page.props.studio && alerts">

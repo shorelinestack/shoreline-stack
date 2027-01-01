@@ -16,7 +16,7 @@ final class CustomerSetup extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $base = rtrim(config('app.url'), '/');
+        $base = \App\Support\PreviewTabs::base();
         $url = $base.route('password.reset', [
             'token'=>$this->token, 'email'=>$notifiable->email, 'setup'=>1,
         ], false);

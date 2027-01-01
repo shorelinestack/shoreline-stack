@@ -15,7 +15,7 @@ const env = {
   ...process.env, APP_ENV:'staging', APP_NAME:'Shoreline Stack', APP_DEBUG:'false',
   APP_URL:'http://127.0.0.1:8190', APP_CONFIG_CACHE:resolve(dir,'config.php'),
   DB_CONNECTION:'sqlite', DB_DATABASE:db, DB_URL:'', SESSION_DRIVER:'database',
-  SESSION_COOKIE:'shoreline_preview', SESSION_SECURE_COOKIE:'false', CACHE_STORE:'database',
+  SESSION_DOMAIN:'null', SESSION_COOKIE:'shoreline_preview', SESSION_SECURE_COOKIE:'false', CACHE_STORE:'database',
   MAIL_MAILER:'array', QUEUE_CONNECTION:'sync', LOG_CHANNEL:'single'
 }
 function run(cmd,args,cwd='.') {
