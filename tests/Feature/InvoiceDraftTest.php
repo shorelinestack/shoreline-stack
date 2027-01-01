@@ -101,6 +101,10 @@ final class InvoiceDraftTest extends TestCase
         $payload = ['amount'=>'80.51','credit_amount'=>'5','credit_label'=>'Courtesy']+$this->invoice($row->id,1,$draft);
         $this->post('/work/projects/'.$this->project->id.'/payments',$payload)->assertSessionHasNoErrors();
         $this->assertSame(8051,Payment::sole()->amount_cents);
+        $print = $this->actingAs($this->owner)->get('/work/invoices/issued/'.Payment::sole()->id.'/print');
+        $print->assertOk()->assertSeeInOrder(['Special rate','−$25.00','Adjusted line total',
+            'After item discounts','$95.01','Loyalty','(10%)','−$9.50','Courtesy','−$5.00','Invoice total','$80.51']);
+        $this->assertSame(1,substr_count($print->getContent(),'Special rate'));
         $this->assertSame(12001,Payment::sole()->gross_cents);
     }
 
