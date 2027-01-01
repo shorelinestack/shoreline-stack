@@ -124,7 +124,7 @@ function select(line, value) {
         <Plus :size="16" aria-hidden="true"/> Add service
       </button>
     </div>
-    <small v-if="!form.lines.length && !invoice">Enter one amount under Payment or add services to calculate it.</small>
+    <label v-if="!form.lines.length && !invoice">Fixed price (USD)<input name="amount" v-model="form.amount" inputmode="decimal" placeholder="0.00"></label>
     <small v-else-if="form.lines.length">Rates apply only to this document. Remove all services to enter a single amount.</small>
     <fieldset :class="{compact:!invoice}" v-for="(line,index) in form.lines" :key="index" :disabled="form.processing">
       <legend class="sr-only">Service {{index+1}}</legend>
