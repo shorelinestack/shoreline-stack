@@ -4,7 +4,7 @@ import {computed, ref, nextTick} from 'vue'
 import {Head, Link, useForm} from '@inertiajs/vue3'
 import {Archive, ArchiveRestore, Pencil, Plus, Search, X} from 'lucide-vue-next'
 
-const props = defineProps(['services', 'notice'])
+const props = defineProps(['discountCatalog','services', 'notice'])
 const units = {fixed:'Fixed price', hour:'Hourly', month:'Monthly'}
 const usd = new Intl.NumberFormat('en-US',{style:'currency', currency:'USD'})
 const query = ref('')
@@ -19,6 +19,7 @@ const dialog = ref()
 const nameInput = ref()
 const current = ref(null)
 const changingStatus = ref(false)
+const discount = useForm({description:'',type:'percent',value:''})
 const form = useForm({name:'', code:'', unit:'fixed', rate:'', tax_note:''})
 const availability = useForm({active:false})
 const busy = computed(() => form.processing || availability.processing)
@@ -86,6 +87,21 @@ function serviceRow(s) {
         <template v-else>No {{archived?'archived':'active'}} services.</template>
       </div>
     </div>
+    <details class="list panel">
+      <summary class="cursor-pointer font-bold">Discount catalog</summary>
+      <p>Reusable discounts for estimates, invoices and customer defaults.</p>
+      <div class="bar" v-for="d in discountCatalog.filter(d=>d.active)" :key="d.id">
+        <b>{{d.description}} · {{d.type==='fixed'?'$'+d.value:d.value+'%'}}</b>
+        <button type="button" @click="discount.delete('/admin/catalog/discounts/'+d.id,{preserveScroll:true})">Retire</button>
+      </div>
+      <form class="bar" @submit.prevent="discount.post('/admin/catalog/discounts',{preserveScroll:true,onSuccess:()=>discount.reset()})">
+        <label>Description<input required maxlength="120" v-model.trim="discount.description"></label>
+        <label>Type<select v-model="discount.type"><option value="percent">Percent</option><option value="fixed">USD</option></select></label>
+        <label>Value<input required inputmode="decimal" v-model.trim="discount.value"></label>
+        <button class="btn small" :disabled="discount.processing">Add discount</button>
+        <p role="alert" v-for="error in discount.errors">{{error}}</p>
+      </form>
+    </details>
     <dialog ref="dialog" aria-labelledby="editor-title" @cancel="busy && $event.preventDefault()">
       <form @submit.prevent="save">
         <div class="bar">

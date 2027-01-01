@@ -89,16 +89,19 @@ class AdminController extends Controller
                 'notice' => session('admin_notice'),
             ]);
         }
-        $filters = $request->validate(['q' => 'nullable|string|max:100', 'awaiting'=>'sometimes|boolean', 'drafts'=>'sometimes|boolean', 'open' => 'sometimes|boolean']);
+        $filters = $request->validate(['q' => 'nullable|string|max:100', 'changes'=>'sometimes|boolean', 'awaiting'=>'sometimes|boolean', 'drafts'=>'sometimes|boolean', 'open' => 'sometimes|boolean']);
         $query = DB::table('estimates as e')->join('users as u', 'u.id', '=', 'e.user_id');
         $query->select('u.name', 'e.user_id', 'e.title');
         if ($section === 'estimates' && $request->boolean('drafts')) {
             $query = DB::table('estimate_drafts as e')->join('users as u','u.id','=','e.user_id')
-                ->selectRaw("u.name, e.user_id, e.title, e.id, 'draft' as status, e.updated_at as date, NULL as amount_cents")
+                ->whereNull('e.archived_at')
+                ->selectRaw("u.name, e.user_id, e.title, e.id, e.estimate_id, e.pending_version, 'draft' as status, e.updated_at as date, NULL as amount_cents")
                 ->orderByDesc('e.updated_at');
         } elseif ($section === 'estimates') {
-            $query->addSelect('e.project_id', 'e.id', 'e.status', 'e.amount_cents', 'e.due_date as date')->orderByDesc('e.id');
+            $query->selectSub(DB::table('estimate_drafts')->select('pending_version')->whereColumn('estimate_id','e.id'),'pending_version');
+            $query->addSelect('e.current_version','e.project_id', 'e.id', 'e.status', 'e.amount_cents', 'e.due_date as date')->orderByDesc('e.id');
             if ($request->boolean('awaiting')) $query->where('e.status','accepted');
+            elseif ($request->boolean('changes')) $query->where('e.status','needs_revision');
             elseif ($request->boolean('open')) $query->where('e.status', 'pending');
         } else {
             $query = \App\Models\Project::ledger()->join('users as u', 'u.id', '=', 'p.user_id')
@@ -268,7 +271,7 @@ class AdminController extends Controller
             $inquiry = DB::table('inquiries')->where('id', $id)->lockForUpdate()->first();
             abort_if(!$inquiry, 404);
             if (array_key_exists('user_id', $fields) && (int) $fields['user_id'] !== (int) $inquiry->user_id) {
-                if ($inquiry->project_id || DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending', 'accepted', 'converted'])->exists()) {
+                if ($inquiry->project_id || DB::table('estimates')->where('inquiry_id', $id)->whereIn('status', ['pending', 'needs_revision', 'accepted', 'converted'])->exists()) {
                     throw ValidationException::withMessages(['user_id' => 'A project or estimate links this inquiry to its customer.']);
                 }
                 if ($fields['user_id'] !== null && !User::whereKey($fields['user_id'])->where('is_active', true)->exists()) {
