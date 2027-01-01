@@ -23,7 +23,7 @@ const view = computed(() => {
   const tab = new URL(page.url, location.origin).searchParams.get('view')
   return !props.isAdmin && Object.hasOwn(views, tab) ? tab : null
 })
-const tabs = {overview:'Overview', milestones:'Milestones', communication:'Communication', inquiries:'Inquiries', estimates:'Estimates', invoices:'Invoices'}
+const tabs = {overview:'Overview', 'work-order':'Work Order', milestones:'Milestones', communication:'Communication', inquiries:'Inquiries', estimates:'Estimates', invoices:'Invoices'}
 const query = new URL(page.url,location.origin).searchParams
 const initialTab = query.get('tab') ?? query.get('view')
 const tab = ref(query.has('draft') ? 'invoices' : Object.hasOwn(tabs,initialTab) && (props.isAdmin || initialTab!=='inquiries') ? initialTab : 'overview')
@@ -452,26 +452,29 @@ function submit(form, path) {
           </details>
         </section>
       </div>
-      <section class="projects" :class="{'project-overview':active==='overview'}">
+      <section class="projects" :class="{'project-overview':['overview','work-order'].includes(active)}">
         <p v-if="!project" class="placeholder">No projects yet.</p>
         <template v-else>
-          <template v-if="active==='overview'">
-            <div v-if="!focused" class="row">
-              <h3>{{project.title}}</h3><span class="badge">{{statusText(project.status)}}</span>
-            </div>
+          <template v-if="active==='work-order'">
+            <p v-if="!accepted.length" class="placeholder">No work orders yet. Approved estimates appear here once linked to this project.</p>
             <section v-for="offer in accepted" :key="offer.id" class="approved" aria-label="Approved estimate">
               <div class="row">
                 <Link :href="'/work/estimates/'+offer.id">Estimate #{{offer.id}} · v{{offer.current_version}}</Link>
                 <span class="badge">Approved</span>
               </div>
-              <h2 v-if="offer.title!==project.title">{{offer.title}}</h2>
+              <h2>{{offer.title}}</h2>
               <EstimateSummary :offer="offer"/>
             </section>
+          </template>
+          <template v-if="active==='overview'">
+            <div v-if="!focused" class="row">
+              <h3>{{project.title}}</h3><span class="badge">{{statusText(project.status)}}</span>
+            </div>
             <p v-if="project.description && !accepted.some(e=>e.scope?.trim()===project.description.trim())" class="copy">{{project.description}}</p>
             <div class="overview">
               <div v-if="project.start_date"><small>Project started</small><strong>{{date(project.start_date)}}</strong></div>
-              <div v-if="accepted.length!==1"><small>Estimated completion</small><strong class="flex items-center gap-2"><CalendarDays :size="16" />{{ target ? date(target) : 'Not set' }}</strong></div>
-              <div v-if="accepted.length!==1"><small>Approved before tax</small><strong>{{money(total(accepted))}}</strong></div>
+              <div><small>Estimated completion</small><strong class="flex items-center gap-2"><CalendarDays :size="16" />{{ target ? date(target) : 'Not set' }}</strong></div>
+              <div><small>Approved before tax</small><strong>{{money(total(accepted))}}</strong></div>
               <div v-if="project.tasks.length"><small>Tasks complete</small><strong>{{project.tasks.filter(task=>task.status==='completed').length}} of {{project.tasks.length}}</strong></div>
               <div><small>Unpaid invoices</small><strong>{{money(outstanding)}}</strong></div>
             </div>
