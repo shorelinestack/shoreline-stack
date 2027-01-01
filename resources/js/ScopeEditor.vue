@@ -96,7 +96,7 @@ dialog{margin:auto;padding:0;color:var(--ink);background:var(--paper);border:0;o
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgb(6 20 43 / .6)}
 :global(html:has(.scope dialog[open])){overflow:hidden}
-.scope-dialog{position:fixed;inset:0;width:min(1100px,94vw);max-width:none;height:min(840px,86dvh);max-height:none;border-radius:16px;box-shadow:0 24px 70px rgb(6 20 43 / .25)}
+.scope-dialog{position:fixed;inset:0;width:min(1060px,100cqw,94vw);max-width:none;height:min(840px,86dvh);max-height:none;border-radius:16px;box-shadow:0 24px 70px rgb(6 20 43 / .25)}
 header,footer{padding:14px clamp(14px,3vw,28px);border-bottom:1px solid var(--line);flex:none}
 footer{border-top:1px solid var(--line);border-bottom:0}
 footer .heading{margin-left:auto}
