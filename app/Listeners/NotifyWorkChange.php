@@ -14,6 +14,7 @@ final class NotifyWorkChange
             'estimate_sent' => ['Your estimate is ready', false],
             'estimate_accepted' => ['Estimate accepted', true],
             'estimate_reopened' => ['Estimate reopened', true],
+            'estimate_needs_revision' => ['Customer requested estimate changes', true],
             'estimate_declined' => ['Estimate declined', true],
             'milestone_updated' => ['Project milestone updated', false],
             'studio_comment' => ['New comment from Shoreline Stack', false],

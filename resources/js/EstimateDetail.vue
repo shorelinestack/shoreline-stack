@@ -1,11 +1,15 @@
 <script setup>
+import EstimateResponse from './EstimateResponse.vue'
 import {computed,ref} from 'vue'
 import {Head,Link,useForm} from '@inertiajs/vue3'
+import EstimateVersions from './EstimateVersions.vue'
+import DocumentActivity from './DocumentActivity.vue'
+import EstimateSummary from './EstimateSummary.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
 const props=defineProps(['offer','customer','isAdmin','notice','projects','canRevise'])
 const path='/work/estimates/'+props.offer.id
 const reference=(prefix,id)=>prefix+'-'+String(id).padStart(5,'0')
-const decision=useForm({decision:'',reason:''})
+const decision=useForm({estimate_version:props.offer.current_version,decision:'',reason:''})
 const declining=ref(false)
 function decide(value){
   decision.decision=value
@@ -33,16 +37,16 @@ function convert(){
     <Link :href="isAdmin?'/admin/estimates':'/work?view=estimates'">← All estimates</Link>
     <p v-if="notice" role="status">{{notice}}</p>
     <section>
-      <div class="actions"><strong>{{reference('EST',offer.id)}} · {{customer.name}}</strong>
-        <span class="badge">{{offer.status==='accepted' && isAdmin?'Accepted — Awaiting Conversion':offer.status}}</span>
+      <div class="actions"><strong>{{reference('EST',offer.id)}} · v{{offer.current_version}} · {{customer.name}}</strong>
+        <span class="badge">{{offer.status==='accepted' && isAdmin?'Accepted — Awaiting Conversion':offer.status==='needs_revision'?'Changes requested':offer.status}}</span>
       </div>
       <h1>{{offer.title}}</h1>
       <strong>{{(offer.amount_cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})}} before tax · Target {{offer.due_date}}</strong>
       <h2>Scope of work</h2><p>{{offer.scope}}</p>
       <ServiceBreakdown :lines="offer.lines"/>
-      <h2>Payment terms</h2><p>{{offer.terms}}</p>
-      <p v-if="offer.revision_of">Revision of estimate #{{offer.revision_of}}</p>
-      <p v-for="item in offer.declines">Declined {{item.at}} · {{item.reason || 'No reason provided'}} {{item.reopened_at?'· Reopened '+item.reopened_at:''}}</p>
+      <EstimateSummary :offer="offer"/>
+      <div class="flex flex-wrap gap-4"><DocumentActivity :estimate="offer"/><EstimateVersions :offer="offer" :restore="isAdmin && canRevise"/></div>
+      <p v-if="offer.change_request" class="whitespace-pre-wrap break-words"><strong>Requested changes</strong><br>{{offer.change_request}}</p>
       <div v-for="error in decision.errors" role="alert">{{error}}</div>
       <template v-if="!isAdmin && offer.status==='pending'">
         <form v-if="declining" @submit.prevent="decide('declined')">
@@ -52,14 +56,14 @@ function convert(){
             <button type="button" class="btn small secondary" @click="declining=false">Cancel</button>
           </div>
         </form>
-        <div v-else class="actions">
-          <button class="btn" :disabled="decision.processing" @click="decide('accepted')">Accept estimate</button>
-          <button class="btn secondary" :disabled="decision.processing" @click="declining=true">Decline estimate</button>
-        </div>
+        <EstimateResponse v-else :id="offer.id" :version="offer.current_version" :busy="decision.processing">
+            <template #accept><button class="btn" :disabled="decision.processing" @click="decide('accepted')">Accept estimate</button></template>
+            <template #decline><button class="btn secondary" :disabled="decision.processing" @click="declining=true">Decline estimate</button></template>
+          </EstimateResponse>
       </template>
       <template v-if="canRevise">
-        <Link v-if="isAdmin" class="btn" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
-        <button v-else class="btn" :disabled="decision.processing" @click="decide('reconsider')">Reconsider estimate</button>
+        <Link v-if="isAdmin" class="btn small justify-self-end" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
+        <button v-else-if="offer.status==='declined'" class="btn"  :disabled="decision.processing" @click="decide('reconsider')">Reconsider estimate</button>
       </template>
     </section>
     <section v-if="isAdmin && offer.status==='accepted'">

@@ -57,14 +57,22 @@ class WorkController extends Controller
             $revision = null;
             if ($request->filled('revision')) {
                 abort_unless($customer && $request->routeIs('estimates.create'), 404);
-                $revision = Estimate::where('user_id', $customer->id)->where('status','declined')
+                $revision = Estimate::where('user_id', $customer->id)->whereIn('status',['declined','needs_revision'])
                     ->findOrFail($request->integer('revision'));
                 abort_unless($revision->inquiry_id == ($inquiry->id ?? null), 404);
+                if ($request->filled('restore') && !$draft) {
+                    $prior = $revision->versions()->where('version','<',$revision->current_version)
+                        ->where('version',$request->integer('restore'))->firstOrFail();
+                    $revision->forceFill($prior->snapshot);
+                    $revision->restored_from = $prior->version;
+                }
                 abort_if(!$revision->canRevise(), 409, 'This estimate is no longer available for revision.');
             }
             return Inertia::render('WorkCreate', [
                 'revision' => $revision, 'savedDraft'=>$draft,
                 'mode' => $link ? 'link' : ($request->routeIs('projects.create') ? 'project' : 'estimate'),
+                'discountCatalog'=>DB::table('discounts')->where('active',true)->orderBy('description')->get(),
+                'defaultDiscounts'=>$customer ? DB::table('customer_discounts')->where('user_id',$customer->id)->pluck('discount_id') : [],
                 'customer' => $customer,
                 'customers' => $inquiry || ($customer && $request->routeIs('estimates.create')) ? [] : $customers->where('is_active', true)->values(),
                 'inquiry' => $inquiry,
@@ -100,6 +108,7 @@ class WorkController extends Controller
                 $line = json_decode($task->source_line, true, 512, JSON_THROW_ON_ERROR);
                 unset($task->source_line);
                 $task->billing = [
+                    'discounts'=>$line['discounts'] ?? [],
                     'service_id' => $line['service_id'] ?? 0,
                     'quantity' => $line['quantity'] ?? 1,
                     'rate_cents' => $line['rate_cents'] ?? $task->amount_cents,
@@ -119,12 +128,13 @@ class WorkController extends Controller
                 ->whereIn('project_id',$ids)->latest('id')->get(['id','project_id','type','message','status'])
                 ->groupBy('project_id') : [],
             'stripeSandbox' => $admin && app(\App\Services\StripeSandbox::class)->enabled(),
+            'discountCatalog'=>$admin ? DB::table('discounts')->where('active',true)->orderBy('description')->get() : [],
             'catalog' => $admin ? DB::table('service_catalog')->where('active', true)->orderBy('name')
                 ->get(['id', 'code', 'name', 'unit', 'rate_cents', 'tax_note']) : [],
             'customers' => $customers,
             'customer' => $customer?->only($fields),
             'inquiry' => $inquiry,
-            'estimates' => $customer ? Estimate::where('user_id', $customer->id)->when($focus, fn ($q)=>$q->whereIn('project_id',$ids))->latest('id')->get() : [],
+            'estimates' => $customer ? Estimate::with('versions.items')->where('user_id', $customer->id)->when($focus, fn ($q)=>$q->whereIn('project_id',$ids))->latest('id')->get() : [],
             'projects' => $projects,
             'drafts' => $admin && $customer ? \App\Models\InvoiceDraft::whereNull('payment_id')->whereNull('cancelled_at')->whereNull('recorded_at')
                 ->whereIn('project_id', $ids)
@@ -256,6 +266,7 @@ class WorkController extends Controller
     public function saveEstimateDraft(Request $request): RedirectResponse
     {
         $data = $request->validate([
+            'base_version'=>'nullable|integer|min:1','restored_from'=>'nullable|integer|min:1',
             'request_id'=>'required|uuid','version'=>'required|integer|min:0',
             'user_id'=>'required|integer|min:1','project_id'=>'nullable|integer|min:1',
             'inquiry_id'=>'nullable|integer|min:1','revision_of'=>'nullable|integer|min:1',
@@ -274,6 +285,7 @@ class WorkController extends Controller
             'version'=>'sometimes|integer|min:0',
             'request_id' => 'nullable|uuid',
             'user_id' => 'required|integer|min:1',
+            'base_version'=>'nullable|integer|min:1','restored_from'=>'nullable|integer|min:1',
             'revision_of' => 'nullable|integer|min:1',
             'inquiry_id' => 'nullable|integer|min:1',
             'project_id' => 'nullable|integer|min:1',
@@ -297,6 +309,8 @@ class WorkController extends Controller
     {
         $admin = $request->user()->is_admin;
         abort_unless($admin || $request->user()->id === $estimate->user_id, 404);
+        if ((int)$request->route()->originalParameter('estimate') !== $estimate->id) return to_route('estimates.show',$estimate->id);
+        $estimate->load('versions.items');
         if ($estimate->project_id && !($admin && $estimate->status === 'accepted')) {
             return to_route('work', ['customer'=>$admin ? $estimate->user_id : null, 'project'=>$estimate->project_id,
                 'view'=>'estimates', 'tab'=>'estimates', 'detail'=>'estimate-'.$estimate->id]);
@@ -325,19 +339,23 @@ class WorkController extends Controller
     {
         abort_if($request->user()->is_admin, 403);
         $data = $request->validate([
-            'decision' => 'required|in:accepted,declined,reconsider',
-            'reason' => 'nullable|string|max:1000',
+            'estimate_version'=>'sometimes|integer|min:1',
+            'decision' => 'required|in:accepted,declined,reconsider,needs_revision',
+            'reason' => 'required_if:decision,needs_revision|nullable|string|max:1000',
         ]);
         if ($data['decision'] === 'reconsider') {
-            $project = $this->workflow->reconsider($request->user()->id, $estimate);
+            $project = $this->workflow->reconsider($request->user()->id, $estimate, $data['estimate_version'] ?? 1);
             $request->session()->flash('work_notice', 'Estimate reopened for review.');
 
             if (!$project) return Inertia::location(route('estimates.show', $estimate));
             return Inertia::location(route('work', ['view'=>'estimates', 'project'=>$project, 'detail'=>$request->boolean('detail')?'estimate-'.$estimate:null]));
         }
-        $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null);
+        $this->workflow->decide($request->user()->id, $estimate, $data['decision'], $data['reason'] ?? null, $data['estimate_version'] ?? 1);
 
         $projectId = Estimate::findOrFail($estimate)->project_id;
+        if ($data['decision'] === 'needs_revision') {
+            return to_route('estimates.show', $estimate)->with('work_notice','Your change request was sent.');
+        }
         if (!$projectId) return to_route('estimates.show', $estimate)->with('work_notice','Estimate '.$data['decision'].'.');
         return to_route('work', ['view'=>'estimates','project'=>$projectId, 'detail'=>$request->boolean('detail')?'estimate-'.$estimate:null])
             ->with('work_notice', 'Estimate '.$data['decision'].'.');

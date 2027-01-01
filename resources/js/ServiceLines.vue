@@ -1,4 +1,6 @@
 <script setup>
+import DiscountEditor from './DiscountEditor.vue'
+import {pricing} from './discounts'
 import { computed, nextTick, ref, watch } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
 
@@ -28,7 +30,8 @@ const gross = computed(() => {
   return parts.includes(null) ? null : parts.reduce((a,b)=>a+b,0)
 })
 const warrantyCredit = computed(() => props.form.lines.reduce((sum,line)=>sum+(line.warranty ? lineValue(line) ?? 0 : 0),0))
-const available = computed(() => gross.value == null ? null : gross.value - warrantyCredit.value)
+const prices = computed(()=>pricing(props.form.lines,lineValue))
+const available = computed(() => gross.value == null ? null : prices.value.net)
 const credit = computed(() => {
   if (!props.invoice || !props.form.credit_amount) return 0
   const parts = /^([0-9]{1,8})(?:\.([0-9]{1,2}))?$/.exec(props.form.credit_amount)
@@ -64,7 +67,12 @@ async function add() {
   panel.value?.querySelectorAll('select').item(props.form.lines.length - 1)?.focus()
 }
 async function remove(index) {
-  props.form.lines.splice(index,1)
+  const removed = props.form.lines.splice(index,1)[0]
+  for(const d of removed.discounts ?? []) {
+    const target = d.scope==='document' ? props.form.lines[0] : d.scope==='estimate' ?
+      props.form.lines.find(l=>l.estimate_id===removed.estimate_id) : null
+    if(target) (target.discounts ??= []).push(d)
+  }
   if (!props.form.lines.length) {
     props.form.amount = manual
     if (props.invoice) {
@@ -135,7 +143,11 @@ function select(line, value) {
       <small v-if="services.get(line.service_id)?.tax_note"><b>Private tax note</b> · {{ services.get(line.service_id).tax_note }}</small>
       <strong class="subtotal">{{lineValue(line) == null ? '—' : usd.format(lineValue(line)/100)}}</strong>
       <small v-if="line.warranty && lineValue(line)">Covered value {{usd.format(lineValue(line)/100)}} · {{line.quantity}} {{line.quantity === 1 ? 'hour' : 'hours'}} · $0.00 due</small>
+      <DiscountEditor :line="line" scope="item" label="Item discount"/>
+      <DiscountEditor :line="line" scope="estimate" :label="'Estimate #'+line.estimate_id+' discount'"/>
     </fieldset>
+    <DiscountEditor v-if="form.lines.length" :line="form.lines[0]" scope="document" :label="invoice?'Invoice discount':'Estimate discount'"/>
+    <small v-if="prices.rows.length">Item discounts apply first. Each percentage at the same level uses the same starting amount.</small>
     <template v-if="invoice && form.lines.length">
       <div class="spread">
         <strong>Optional credit</strong>
@@ -156,9 +168,10 @@ function select(line, value) {
       <small v-else-if="!form.credit_label.trim() && credit">Enter the coupon or credit reason to show on the invoice.</small>
     </template>
     <div v-if="form.lines.length" class="totals" aria-live="polite">
-      <template v-if="invoice">
+      <template v-if="invoice || prices.rows.length">
         <div class="spread"><span>Original subtotal</span><b>{{gross == null ? '—' : usd.format(gross/100)}}</b></div>
         <div class="spread" v-if="warrantyCredit"><span>90-day warranty credit</span><b>−{{usd.format(warrantyCredit/100)}}</b></div>
+        <div class="spread" v-for="row in prices.rows"><span>{{row.d.description || 'Discount'}}</span><b>{{row.invalid?'Check discount amount':'−'+usd.format(row.amount/100)}}</b></div>
         <div class="spread" v-if="credit"><span>{{form.credit_label || 'Credit'}}</span><b>−{{usd.format(credit/100)}}</b></div>
       </template>
       <div class="spread">

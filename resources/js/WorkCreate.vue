@@ -3,9 +3,10 @@ import {ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
 import RecordTable from './RecordTable.vue'
 import ScopeEditor from './ScopeEditor.vue'
+import {preset,copyDiscounts} from './discounts'
 import ServiceLines from './ServiceLines.vue'
 
-const props = defineProps(['savedDraft','revision','mode','customer','customers','projects','catalog','inquiry','notice'])
+const props = defineProps(['discountCatalog','defaultDiscounts','savedDraft','revision','mode','customer','customers','projects','catalog','inquiry','notice'])
 const source = props.revision
 const title = source ? 'Revise estimate #'+source.id : {estimate:'Create estimate',project:'Create project',link:'Add to existing project'}[props.mode]
 const path = props.mode==='estimate' ? '/work/estimates/create' : '/work/projects/create'
@@ -30,17 +31,21 @@ function estimateTitle() {
 }
 const defaultTitle = estimateTitle()
 const estimate = useForm({
-  revision_of: source?.id,
+  revision_of: source?.id, base_version: source?.current_version, restored_from: source?.restored_from,
   project_id: projectId,
   user_id: props.customer?.id, inquiry_id: props.inquiry?.id ?? null, title: source?.title ?? defaultTitle, scope: source?.scope ?? props.inquiry?.message ?? '',
   terms: source?.terms ?? '', due_date: source?.due_date ?? '', amount: source ? (source.amount_cents/100).toFixed(2) : '',
   lines: (source?.lines ?? []).map(line => ({
-    service_id: Number(line.service_id), quantity: Number(line.quantity),
+    ...copyDiscounts(line),service_id: Number(line.service_id), quantity: Number(line.quantity),
     rate: (line.rate_cents/100).toFixed(2), description: line.description ?? ''
   })), request_id: crypto.randomUUID(), version:0,
   ...(props.savedDraft && {...props.savedDraft,scope:props.savedDraft.scope??'',terms:props.savedDraft.terms??'',
     amount:props.savedDraft.amount??'',due_date:props.savedDraft.due_date??''})
 })
+if (!source && !props.savedDraft) {
+  const defaults = props.discountCatalog.filter(d=>props.defaultDiscounts.includes(d.id)).map(d=>preset(d))
+  if (defaults.length) estimate.lines.push({service_id:0,quantity:1,rate:'',description:'',discounts:defaults})
+}
 const scopeEditor = ref(null)
 function sendEstimate() {
   if (!estimate.scope.trim()) return scopeEditor.value.open()
@@ -63,7 +68,9 @@ function toggleCustomer() {
     <Link :href="back">← {{ inquiry ? 'Back to inquiry' : mode==='estimate' ? 'All estimates' : 'All projects' }}</Link>
     <h1>{{ title }}</h1>
     <section v-if="source" class="context">
-      <strong>Sending a revision keeps the original in estimate history.</strong>
+      <strong>Preparing v{{source.current_version+1}} · Sending a revision keeps the original in estimate history.</strong>
+      <p v-if="estimate.restored_from">Restored from v{{estimate.restored_from}}. Review the details before sending.</p>
+      <p v-if="source.change_request" class="whitespace-pre-wrap break-words">Requested changes · {{ source.change_request }}</p>
       <p v-if="source.declines?.at(-1)?.reason" class="whitespace-pre-wrap">Customer feedback · {{ source.declines.at(-1).reason }}</p>
     </section>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -158,21 +165,25 @@ function toggleCustomer() {
           <h2>Estimate</h2>
           <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
           <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
-          <ServiceLines :catalog="catalog" :form="estimate" />
+          <ServiceLines :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
           <div class="pair">
             <label>Amount (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
             <label>Estimated completion<input name="due_date" v-model="estimate.due_date" type="date" required></label>
           </div>
           <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
-          <button type="button" class="btn secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
-          <button class="btn" :disabled="estimate.processing" >{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          <div class="estimate-actions">
+            <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
+            <button class="btn small" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
+          </div>
       </form>
     </template>
     <p v-else-if="customer">This account is inactive.</p>
   </main>
 </template>
 <style scoped>
+.estimate-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+@media(max-width:430px){.estimate-actions .btn{padding:8px;font-size:13px}}
 h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
 .summary{display:grid;gap:6px}
 .summary h2{font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:var(--sea)}
