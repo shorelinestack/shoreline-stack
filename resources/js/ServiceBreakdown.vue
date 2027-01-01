@@ -3,8 +3,10 @@ import {computed} from 'vue'
 const props = defineProps({lines:Array, invoice:Object, title:{type:String,default:'Services'}})
 const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'})
 const units = {month:'month',hour:'hour',fixed:'item'}
-const gross = computed(() => props.invoice.gross_cents ?? props.lines.reduce((sum,line)=>sum+Number(line.value_cents ?? line.subtotal_cents),0))
-const warranty = computed(() => props.invoice.warranty_cents ?? props.lines.reduce((sum,line)=>sum+(line.warranty ? Number(line.value_cents) : 0),0))
+const gross = computed(() => props.invoice?.gross_cents ?? props.lines.reduce((sum,line)=>sum+Number(line.value_cents ?? line.subtotal_cents),0))
+const deductions = computed(()=>props.lines.flatMap(l=>(l.discounts ?? []).map(d=>({...d,service:d.scope==='item'?l.name:null}))))
+const savings = computed(()=>deductions.value.reduce((sum,d)=>sum+d.amount_cents,0))
+const warranty = computed(() => props.invoice?.warranty_cents ?? props.lines.reduce((sum,line)=>sum+(line.warranty ? Number(line.value_cents) : 0),0))
 </script>
 
 <template>
@@ -21,11 +23,12 @@ const warranty = computed(() => props.invoice.warranty_cents ?? props.lines.redu
         <strong>{{usd.format((line.value_cents ?? line.subtotal_cents)/100)}}</strong>
       </li>
     </ul>
-    <dl v-if="invoice && (warranty || invoice.credit_cents)">
+    <dl v-if="savings || (invoice && (warranty || invoice.credit_cents))">
       <div><dt>Original subtotal</dt><dd>{{usd.format(gross/100)}}</dd></div>
       <div v-if="warranty" class="warranty"><dt>90-day warranty credit</dt><dd>−{{usd.format(warranty/100)}}</dd></div>
-      <div v-if="invoice.credit_cents" class="warranty"><dt>{{invoice.credit_label || 'Credit'}}</dt><dd>−{{usd.format(invoice.credit_cents/100)}}</dd></div>
-      <div><dt>Balance before tax</dt><dd>{{usd.format((gross-warranty-(invoice.credit_cents ?? 0))/100)}}</dd></div>
+      <div v-for="d in deductions" class="warranty"><dt>{{d.description}} {{d.type==='percent'?'('+d.value+'%)':''}} {{d.service?' · '+d.service:''}}</dt><dd>−{{usd.format(d.amount_cents/100)}}</dd></div>
+      <div v-if="invoice?.credit_cents" class="warranty"><dt>{{invoice.credit_label || 'Credit'}}</dt><dd>−{{usd.format(invoice.credit_cents/100)}}</dd></div>
+      <div v-if="invoice"><dt>Balance before tax</dt><dd>{{usd.format((gross-warranty-savings-(invoice.credit_cents ?? 0))/100)}}</dd></div>
     </dl>
   </div>
 </template>
