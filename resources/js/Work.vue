@@ -8,6 +8,8 @@ import StripePreview from './StripePreview.vue'
 import SensitiveData from './SensitiveData.vue'
 import ProjectCollaboration from './ProjectCollaboration.vue'
 import ServiceLines from './ServiceLines.vue'
+import DocumentActivity from './DocumentActivity.vue'
+import EstimateSummary from './EstimateSummary.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
 
 const props = defineProps(['projectInquiries','stripeSandbox','isAdmin', 'customers', 'customer', 'inquiry', 'estimates', 'projects', 'statuses', 'notice', 'catalog', 'drafts', 'warrantyInvoices'])
@@ -413,11 +415,10 @@ function submit(form, path) {
             <div class="row"><h3>{{ offer.title }}</h3><em>{{ money(offer.amount_cents) }} before applicable tax</em></div>
             <p class="copy">{{ offer.scope }}</p>
             <ServiceBreakdown :lines="offer.lines" />
-            <strong>Payment terms</strong>
-            <p class="copy">{{ offer.terms }}</p>
+            <EstimateSummary :offer="offer"/>
             <small>Estimated completion · {{ date(offer.due_date) }}</small>
             <small v-if="offer.revision_of">Revision of estimate #{{ offer.revision_of }}</small>
-            <p v-for="entry in offer.declines" class="copy">Declined {{ date(entry.at) }}{{ entry.reason ? ' · '+entry.reason : '' }} · Reopened {{ date(entry.reopened_at) }}</p>
+            <DocumentActivity :estimate="offer"/>
             <form v-if="!isAdmin && declining===offer.id" @submit.prevent="decide(offer.id, 'declined')">
               <label>Reason for declining (optional)
                 <textarea v-model="decision.reason" maxlength="1000" rows="3" placeholder="What would you like us to change?"></textarea>
@@ -440,9 +441,9 @@ function submit(form, path) {
               <small>{{ money(offer.amount_cents) }} · {{ date(offer.due_date) }}</small>
               <p class="copy">{{ offer.scope }}</p>
               <ServiceBreakdown :lines="offer.lines" />
-              <small class="copy">{{ offer.terms }}</small>
+              <EstimateSummary :offer="offer"/>
               <small v-if="offer.revision_of">Revision of estimate #{{ offer.revision_of }}</small>
-              <p v-for="entry in offer.declines" class="copy">Declined {{ date(entry.at) }}{{ entry.reason ? ' · '+entry.reason : '' }}<template v-if="entry.reopened_at"> · Reopened {{ date(entry.reopened_at) }}</template></p>
+              <DocumentActivity :estimate="offer"/>
               <div v-if="canRevisit(offer)" class="actions">
                 <Link v-if="isAdmin" class="btn small" :href="'/work/estimates/create?customer='+customer.id+'&revision='+offer.id+(offer.inquiry_id?'&inquiry='+offer.inquiry_id:'')">Revise estimate</Link>
                 <button v-else class="btn small" :disabled="decision.processing" @click="decide(offer.id,'reconsider')">Reconsider estimate</button>
@@ -642,6 +643,7 @@ function submit(form, path) {
                   <small v-if="item.estimate_id"><Link :href="estimateUrl(item.estimate_id)">Estimate #{{item.estimate_id}} →</Link></small>
                   <small>{{reference('NC',item.id)}} · Recorded {{date(item.recorded_at)}}</small>
                   <ServiceBreakdown :lines="item.lines" :invoice="item" title="Covered services" />
+                <DocumentActivity :invoice="item"/>
                   <a :href="'/work/invoices/covered/'+item.id+'/print'" target="_blank" rel="noopener">Print invoice ↗</a>
                 </div>
               </div>
@@ -653,6 +655,7 @@ function submit(form, path) {
                 <small>{{reference('INV',invoice.id)}} · <a :href="'/work/invoices/issued/'+invoice.id+'/print'" target="_blank" rel="noopener">{{invoice.paid_at ? 'Print receipt' : 'Print invoice'}} ↗</a></small>
                 <small v-if="invoice.estimate_id"><Link :href="estimateUrl(invoice.estimate_id)">Estimate #{{invoice.estimate_id}} →</Link></small>
                 <ServiceBreakdown :lines="invoice.lines" :invoice="invoice" />
+                <DocumentActivity :invoice="invoice"/>
                 <small v-if="invoice.tax_cents != null">Subtotal {{money(invoice.amount_cents-invoice.tax_cents)}} · Sales tax {{money(invoice.tax_cents)}}<template v-if="invoice.tax_jurisdiction"> · {{invoice.tax_jurisdiction}}</template></small>
                 <small v-else-if="isAdmin">Legacy invoice · tax breakdown unavailable</small>
                 <small v-if="invoice.paid_at">Paid · {{ date(invoice.paid_at) }}</small>

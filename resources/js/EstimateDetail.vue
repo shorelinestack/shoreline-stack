@@ -1,6 +1,8 @@
 <script setup>
 import {computed,ref} from 'vue'
 import {Head,Link,useForm} from '@inertiajs/vue3'
+import DocumentActivity from './DocumentActivity.vue'
+import EstimateSummary from './EstimateSummary.vue'
 import ServiceBreakdown from './ServiceBreakdown.vue'
 const props=defineProps(['offer','customer','isAdmin','notice','projects','canRevise'])
 const path='/work/estimates/'+props.offer.id
@@ -40,9 +42,9 @@ function convert(){
       <strong>{{(offer.amount_cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})}} before tax · Target {{offer.due_date}}</strong>
       <h2>Scope of work</h2><p>{{offer.scope}}</p>
       <ServiceBreakdown :lines="offer.lines"/>
-      <h2>Payment terms</h2><p>{{offer.terms}}</p>
+      <EstimateSummary :offer="offer"/>
       <p v-if="offer.revision_of">Revision of estimate #{{offer.revision_of}}</p>
-      <p v-for="item in offer.declines">Declined {{item.at}} · {{item.reason || 'No reason provided'}} {{item.reopened_at?'· Reopened '+item.reopened_at:''}}</p>
+      <DocumentActivity :estimate="offer"/>
       <div v-for="error in decision.errors" role="alert">{{error}}</div>
       <template v-if="!isAdmin && offer.status==='pending'">
         <form v-if="declining" @submit.prevent="decide('declined')">
