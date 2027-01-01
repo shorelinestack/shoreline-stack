@@ -50,9 +50,32 @@ if (!source && !props.savedDraft) {
   if (defaults.length) estimate.lines.push({service_id:0,quantity:1,rate:'',description:'',discounts:defaults.map(d=>({...d}))})
 }
 const scopeEditor = ref(null)
-function sendEstimate() {
-  if (!estimate.scope.trim()) return scopeEditor.value.open()
-  estimate.post('/work/estimates',{preserveState:'errors'})
+const tabs=['Estimate','Milestones','Services','Discounts','Payment','Requirements','Completion']
+const active=ref(0)
+const editorForm=ref(null)
+function selectTab(index) {
+  active.value=index
+  nextTick(()=>document.getElementById('edit-tab-'+index)?.focus())
+}
+function onError(errors) {
+  const field=Object.keys(errors)[0] ?? ''
+  selectTab(field.includes('discounts')?3:field.startsWith('lines')?2:field.startsWith('milestones')?1:
+    ({amount:4,terms:4,requirements:5,blockers:5,due_date:6}[field]??0))
+}
+async function sendEstimate() {
+  if (!estimate.scope.trim()) {
+    active.value=0
+    await nextTick()
+    return scopeEditor.value.open()
+  }
+  const invalid=editorForm.value.querySelector('input:invalid,textarea:invalid,select:invalid')
+  if(invalid) {
+    active.value=Number(invalid.closest('[data-step]')?.dataset.step ?? 0)
+    await nextTick()
+    invalid.reportValidity()
+    return
+  }
+  estimate.post('/work/estimates',{preserveState:'errors',onError})
 }
 const addingCustomer = ref(false)
 const nameInput = ref(null)
@@ -170,37 +193,43 @@ function toggleCustomer() {
         <label v-if="projects.length" class="flex items-center gap-2"><input type="checkbox" style="width:auto" v-model="addEstimate">Add a new estimate for this request</label>
         <button class="btn" :disabled="!linkForm.project_id || linkForm.processing">Link project</button>
       </form>
-      <form v-else data-testid="estimate-form" @submit.prevent="sendEstimate">
-          <section class="block">
+      <form v-else data-testid="estimate-form" ref="editorForm" novalidate @submit.prevent="sendEstimate">
+          <div role="tablist" aria-label="Estimate sections">
+            <button v-for="(label,i) in tabs" :key="label" type="button" role="tab"
+              :id="'edit-tab-'+i" :aria-selected="active===i" :aria-controls="'edit-panel-'+i" :tabindex="active===i?0:-1"
+              @keydown.right.prevent="selectTab((i+1)%tabs.length)" @keydown.left.prevent="selectTab((i+tabs.length-1)%tabs.length)"
+              @click="active=i">{{label}}<span v-if="i===3 && estimate.lines.some(l=>l.discounts?.length)" aria-hidden="true"> •</span></button>
+          </div>
+          <section class="block" role="tabpanel" id="edit-panel-0" aria-labelledby="edit-tab-0" data-step="0" v-show="active===0">
             <h2>Estimate</h2>
             <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
             <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
             <label>Estimated start<input name="estimated_start" type="date" v-model="estimate.estimated_start"></label>
           </section>
-          <details class="block" :open="!!estimate.milestones.length">
-            <summary>Milestones <small>{{estimate.milestones.length || 'Optional'}}</small></summary>
+          <section class="block" role="tabpanel" id="edit-panel-1" aria-labelledby="edit-tab-1" data-step="1" v-show="active===1">
+            <h2>Milestones</h2>
             <MilestoneFields v-model="estimate.milestones"/>
-          </details>
-          <ServiceLines :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
-          <section class="block">
+          </section>
+          <ServiceLines :step="active" :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
+          <section class="block" role="tabpanel" id="edit-panel-4" aria-labelledby="edit-tab-4" data-step="4" v-show="active===4">
             <h2>Payment</h2>
             <label>Estimated total before tax (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
             <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           </section>
-          <details class="block" :open="!!(estimate.requirements || estimate.blockers)">
-            <summary>Customer blockers / requirements <small v-if="!estimate.requirements && !estimate.blockers">Optional</small></summary>
+          <section class="block" role="tabpanel" id="edit-panel-5" aria-labelledby="edit-tab-5" data-step="5" v-show="active===5">
+            <h2>Customer blockers / requirements</h2>
             <div class="pair">
               <label>Customer requirements<textarea v-model="estimate.requirements" placeholder="Content, photos, access…" rows="2" maxlength="4000"/></label>
               <label>Potential blockers<textarea v-model="estimate.blockers" placeholder="Third-party approvals…" rows="2" maxlength="4000"/></label>
             </div>
-          </details>
-          <section class="block">
+          </section>
+          <section class="block" role="tabpanel" id="edit-panel-6" aria-labelledby="edit-tab-6" data-step="6" v-show="active===6">
             <h2>Completion</h2>
             <label>Estimated completion<input name="due_date" v-model="estimate.due_date" :min="estimate.estimated_start || undefined" type="date" required></label>
           </section>
           <div v-for="message in estimate.errors" role="alert">{{ message }}</div>
           <div class="estimate-actions">
-            <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors'})">Save draft</button>
+            <button type="button" class="btn small secondary" :disabled="estimate.processing" @click="estimate.post('/work/estimates/drafts',{preserveState:'errors',onError})">Save draft</button>
             <button class="btn small" :disabled="estimate.processing">{{ source ? 'Send revised estimate' : 'Send estimate' }}</button>
           </div>
       </form>
@@ -209,10 +238,6 @@ function toggleCustomer() {
   </main>
 </template>
 <style scoped>
-details.block{display:block}
-.block summary{cursor:pointer;font-size:1.15rem;font-weight:700;color:var(--ink)}
-.block summary small{font-size:.8rem;font-weight:500;margin-left:8px}
-.block[open] summary{margin-bottom:12px}
 form[data-testid=estimate-form]{padding:0;background:none;border:0}
 .block,.loyalty{display:grid;gap:14px;min-width:0;padding:clamp(16px,3vw,26px);background:var(--paper);border:1px solid var(--line);border-radius:16px}
 .loyalty{background:var(--wash);gap:4px;padding:12px;font-size:14px}
@@ -237,11 +262,8 @@ main.sheet{max-width:1060px}
 .sheet form[data-testid=estimate-form] :deep(.block){border:0;border-radius:0;border-bottom:1px solid var(--line);padding:18px;background:transparent}
 .sheet :deep(.service-lines.sections){gap:0}
 .sheet .estimate-actions,.sheet [role=alert]{padding:16px}
-@container(min-width:800px){
-  .sheet form[data-testid=estimate-form] :deep(.block){position:relative;padding-left:210px;background:linear-gradient(to right,var(--wash) 188px,var(--line) 188px,var(--line) 189px,transparent 189px)}
-  .sheet form[data-testid=estimate-form] :deep(.block h2),.sheet .block>h2{position:absolute;left:18px;top:20px;width:158px;font-size:1rem}
-  .sheet form[data-testid=estimate-form] :deep(.block summary){font-size:1rem;margin-left:-192px;min-height:26px}
-  .sheet form[data-testid=estimate-form] :deep(.block[open] summary){float:left;width:165px}
-  .sheet :deep(.block>.spread){justify-content:flex-end}
-}
+[role=tablist]{display:flex;flex-wrap:wrap;gap:4px;padding:10px;border-bottom:1px solid var(--line);background:var(--wash);border-radius:15px 15px 0 0}
+[role=tab]{padding:10px 13px;border-radius:8px;font-size:14px;font-weight:700;color:var(--ink)}
+[role=tab][aria-selected=true]{background:#2156d6;color:white}
+[role=tab]:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
 </style>

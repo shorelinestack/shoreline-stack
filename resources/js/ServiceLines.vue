@@ -4,7 +4,7 @@ import {pricing} from './discounts'
 import { computed, nextTick, ref, watch } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
 
-const props = defineProps({estimates:{type:Array,default:()=>[]}, catalog: {type:Array, default:()=>[]}, form: {type:Object, required:true}, invoice:Boolean})
+const props = defineProps({step:Number,estimates:{type:Array,default:()=>[]}, catalog: {type:Array, default:()=>[]}, form: {type:Object, required:true}, invoice:Boolean})
 const emit = defineEmits(['changed'])
 const panel = ref(null)
 const addButton = ref(null)
@@ -100,7 +100,7 @@ function select(line, value) {
 
 <template>
   <div v-if="catalog.length || form.lines.length" ref="panel" class="service-lines" :class="{sections:!invoice}">
-    <section :class="{block:!invoice,flat:invoice}">
+    <section v-show="invoice || step===2" v-bind="invoice?{}:{role:'tabpanel',id:'edit-panel-2','aria-labelledby':'edit-tab-2','data-step':2}" :class="{block:!invoice,flat:invoice}">
     <div class="spread">
       <strong v-if="invoice">Services</strong><h2 v-else>Services</h2>
       <button ref="addButton" type="button" class="add" :disabled="form.processing || form.lines.length >= 25" @click="add">
@@ -152,9 +152,9 @@ function select(line, value) {
       <DiscountEditor :line="line" scope="estimate" :label="'Estimate #'+line.estimate_id+' discount'"/>
     </fieldset>
     </section>
-    <component :is="invoice?'div':'details'" :class="{block:!invoice,flat:invoice}" :open="!!prices.rows.length">
+    <section v-show="invoice || step===3" v-bind="invoice?{}:{role:'tabpanel',id:'edit-panel-3','aria-labelledby':'edit-tab-3','data-step':3}" :class="{block:!invoice,flat:invoice}">
     <template v-if="!invoice">
-      <summary>Discounts <small>{{prices.rows.length || 'Optional'}}</small></summary>
+      <h2>Discounts</h2>
       <template v-if="!form.lines.length">
         <small>Add services or use a fixed price to apply discounts.</small>
         <button type="button" @click="fixedPrice">Use fixed price</button>
@@ -197,7 +197,7 @@ function select(line, value) {
         <strong>{{ total == null ? '—' : usd.format(total/100) }}</strong>
       </div>
     </div>
-    </component>
+    </section>
   </div>
 </template>
 
@@ -234,8 +234,4 @@ label,input,select{min-width:0;max-width:100%;font-size:14px}
 .service-lines.sections{padding:0;background:none;gap:18px}
 .block{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);padding:clamp(16px,3vw,26px);background:var(--paper);border:1px solid var(--line);border-radius:16px}
 .block h2{font-size:1.25rem;font-weight:700;color:var(--ink)}
-details.block{display:block}
-details.block> * + *{margin-top:12px}
-summary{cursor:pointer;font-size:1.15rem;font-weight:700;color:var(--ink)}
-summary small{font-size:.8rem;font-weight:500;margin-left:8px}
 </style>
