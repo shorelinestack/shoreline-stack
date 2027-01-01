@@ -54,7 +54,7 @@ const scopeEditor = ref(null)
 const tabs=['Estimate','Milestones','Services','Discounts','Payment','Requirements','Completion']
 const initialTab=new URLSearchParams(location.search).get('tab')
 const active=ref(props.savedDraft ? Math.max(0,tabs.findIndex(t=>t.toLowerCase()===initialTab)) : 0)
-const compare=Boolean(usePage().props.previewTabs) || location.hostname==='127.0.0.1'
+const compare=Boolean(usePage().props.previewTabs) || location.origin==='http://127.0.0.1:8191'
 const layoutKey='shoreline.estimateLayout'
 const v2=ref(false)
 const sections=computed(()=>v2.value?[1,2,3,5]:[0,1,2,3,4,5,6])
@@ -107,6 +107,11 @@ async function sendEstimate() {
     if(sections.value.includes(step)) active.value=step
     await nextTick()
     invalid.reportValidity()
+    return
+  }
+  if(v2.value && !Number(estimate.amount)) {
+    selectTab(2)
+    estimate.setError('amount','Add a priced service or fixed price before sending.')
     return
   }
   estimate.post('/work/estimates',{preserveState:'errors',onError})
@@ -251,7 +256,7 @@ function toggleCustomer() {
               <div class="calculated" aria-live="polite"><strong>Estimated total before tax</strong>
                 <output>{{money(Math.round(Number(estimate.amount || 0)*100))}}</output>
               </div>
-              <small v-if="!estimate.lines.length">Add a service or fixed price in Services to calculate the total.</small>
+              <small v-if="!estimate.lines.length">{{estimate.amount?'Existing fixed price. Add services to replace it.':'Add a service or fixed price in Services to calculate the total.'}}</small>
             </template>
           </section>
           <div role="tablist" aria-label="Estimate sections">
