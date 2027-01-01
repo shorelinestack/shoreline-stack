@@ -345,7 +345,7 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   await page.goto('/work?view=invoices')
   await page.getByRole('link',{name:/SS-NC-/}).click()
   const receipt=page.getByTestId('warranty-invoices')
-  for (const value of ['1.25 hours','$87.50','90-day warranty credit','−$62.50','Repeat customer','−$5.00','Adjusted line total · $20.00','Courtesy repair','−$20.00','$0.00']) {
+  for (const value of ['1.25 hours','$87.50','$82.50','90-day warranty credit','−$62.50','Repeat customer','−$5.00','Adjusted line total · $20.00','Courtesy repair','−$20.00','$0.00']) {
     await expect(receipt).toContainText(value)
   }
   await expect(receipt.getByText(/Repeat customer/)).toHaveCount(1)

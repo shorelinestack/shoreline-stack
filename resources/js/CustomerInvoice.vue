@@ -60,7 +60,8 @@ const itemSavings=computed(()=>lines.value.reduce((n,line)=>n+(line.discounts ??
           <td>{{money(line.value_cents ?? line.subtotal_cents)}}</td>
         </tr>
         <tr v-if="!lines.length"><td>{{invoice.label}}</td><td>{{money(invoice.gross_cents ?? invoice.amount_cents-(invoice.tax_cents ?? 0))}}</td></tr>
-        <tr v-if="(adjustments.length || itemSavings) && invoice.gross_cents!=null"><th>{{itemSavings ? 'After item discounts' : 'Original subtotal'}}</th><td>{{money(invoice.gross_cents-itemSavings)}}</td></tr>
+        <tr v-if="(adjustments.length || itemSavings) && invoice.gross_cents!=null"><th>Original subtotal</th><td>{{money(invoice.gross_cents)}}</td></tr>
+        <tr v-if="itemSavings && invoice.gross_cents!=null"><th>After item discounts</th><td>{{money(invoice.gross_cents-itemSavings)}}</td></tr>
         <tr v-for="([label,cents],i) in adjustments" :key="'credit'+i" class="credit"><td>{{label}}</td><td>−{{money(cents)}}</td></tr>
         <tr v-if="invoice.tax_cents!=null"><td>Sales tax {{invoice.tax_jurisdiction}}</td><td>{{money(invoice.tax_cents)}}</td></tr>
       </tbody>

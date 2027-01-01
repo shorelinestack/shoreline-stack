@@ -27,7 +27,8 @@ const warranty = computed(() => props.invoice?.warranty_cents ?? props.lines.red
       </li>
     </ul>
     <dl v-if="savings || (invoice && (warranty || invoice.credit_cents))">
-      <div><dt>{{itemSavings?'After item discounts':'Original subtotal'}}</dt><dd>{{usd.format((gross-itemSavings)/100)}}</dd></div>
+      <div><dt>Original subtotal</dt><dd>{{usd.format(gross/100)}}</dd></div>
+      <div v-if="itemSavings"><dt>After item discounts</dt><dd>{{usd.format((gross-itemSavings)/100)}}</dd></div>
       <div v-if="warranty" class="warranty"><dt>90-day warranty credit</dt><dd>−{{usd.format(warranty/100)}}</dd></div>
       <div v-for="d in deductions.filter(d=>d.scope!=='item')" class="warranty"><dt>{{d.description}} {{d.type==='percent'?'('+d.value+'%)':''}} {{d.service?' · '+d.service:''}}</dt><dd>−{{usd.format(d.amount_cents/100)}}</dd></div>
       <div v-if="invoice?.credit_cents" class="warranty"><dt>{{invoice.credit_label || 'Credit'}}</dt><dd>−{{usd.format(invoice.credit_cents/100)}}</dd></div>

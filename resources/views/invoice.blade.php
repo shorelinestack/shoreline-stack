@@ -56,7 +56,8 @@ Project #{{ $project->id }} · {{ $project->title }} @if($invoice->estimate_id) 
 @endforelse
 </tbody></table>
 <dl>
-<div><dt>{{ $itemSavings ? 'After item discounts' : 'Service value' }}</dt><dd>{{ $money($gross - $itemSavings) }}</dd></div>
+<div><dt>Service value</dt><dd>{{ $money($gross) }}</dd></div>
+@if($itemSavings)<div><dt>After item discounts</dt><dd>{{ $money($gross - $itemSavings) }}</dd></div>@endif
 @foreach($invoice->lines ?? [] as $line)
 @foreach($line['discounts'] ?? [] as $discount)
 @continue($discount['scope']==='item')
