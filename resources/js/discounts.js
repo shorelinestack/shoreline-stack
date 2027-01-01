@@ -28,7 +28,7 @@ export function pricing(lines,value) {
           balances[j]-=take
           left-=take
         }
-        rows.push({d,amount,invalid:!!left || !amount})
+        rows.push({d,index:i,amount,invalid:!!left || !amount})
       }
     })
   }

@@ -54,13 +54,16 @@ const tabs=['Estimate','Milestones','Services','Discounts','Payment','Requiremen
 const initialTab=new URLSearchParams(location.search).get('tab')
 const active=ref(props.savedDraft ? Math.max(0,tabs.findIndex(t=>t.toLowerCase()===initialTab)) : 0)
 const editorForm=ref(null)
+const serviceEditor=ref(null)
+const money=cents=>(cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})
 function selectTab(index) {
   active.value=index
   nextTick(()=>document.getElementById('edit-tab-'+index)?.focus())
 }
 function onError(errors) {
   const field=Object.keys(errors)[0] ?? ''
-  selectTab(field.includes('discounts')?3:field.startsWith('lines')?2:field.startsWith('milestones')?1:
+  const [,line,,discount]=field.split('.')
+  selectTab(field.includes('discounts')?(estimate.lines[line]?.discounts?.[discount]?.scope==='item'?2:3):field.startsWith('lines')?2:field.startsWith('milestones')?1:
     ({amount:4,terms:4,requirements:5,blockers:5,due_date:6}[field]??0))
 }
 async function sendEstimate() {
@@ -211,9 +214,16 @@ function toggleCustomer() {
             <h2>Milestones</h2>
             <MilestoneFields v-model="estimate.milestones"/>
           </section>
-          <ServiceLines :step="active" :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
+          <ServiceLines ref="serviceEditor" :step="active" :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
           <section class="block" role="tabpanel" id="edit-panel-4" aria-labelledby="edit-tab-4" data-step="4" v-show="active===4">
             <h2>Payment</h2>
+            <dl v-if="serviceEditor?.prices.rows.length" class="payment-summary">
+              <div><dt>Services subtotal</dt><dd>{{serviceEditor.gross==null?'—':money(serviceEditor.gross)}}</dd></div>
+              <div v-for="row in serviceEditor.prices.rows">
+                <dt>{{row.d.scope==='item'?'Item '+(row.index+1)+' · ':''}}{{row.d.description || 'Discount'}} {{row.d.type==='percent'?'('+row.d.value+'%)':''}}</dt>
+                <dd>{{row.invalid?'Check discount':'−'+money(row.amount)}}</dd>
+              </div>
+            </dl>
             <label>Estimated total before tax (USD)<input name="amount" v-model="estimate.amount" :readonly="estimate.lines.length > 0" inputmode="decimal" placeholder="0.00" required></label>
             <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
           </section>
@@ -267,4 +277,7 @@ main.sheet{max-width:1060px}
 [role=tab]{padding:10px 13px;border-radius:8px;font-size:14px;font-weight:700;color:var(--ink)}
 [role=tab][aria-selected=true]{background:#2156d6;color:white}
 [role=tab]:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
+.payment-summary{display:grid;gap:6px;font-variant-numeric:tabular-nums}
+.payment-summary div{display:flex;justify-content:space-between;gap:12px}
+.payment-summary dd{white-space:nowrap;font-weight:700}
 </style>

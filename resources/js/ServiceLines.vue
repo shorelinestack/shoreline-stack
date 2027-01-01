@@ -1,6 +1,6 @@
 <script setup>
 import DiscountEditor from './DiscountEditor.vue'
-import {pricing} from './discounts'
+import {preset,pricing} from './discounts'
 import { computed, nextTick, ref, watch } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
 
@@ -59,6 +59,23 @@ watch(total, cents => {
   if (props.form.lines.length) props.form.amount = cents == null ? '' : format(cents)
 })
 
+const itemTotals=computed(()=>props.form.lines.map((line,index)=>{
+  const rows=prices.value.rows.filter(r=>r.index===index && r.d.scope==='item')
+  if(!rows.length) return null
+  if(lineValue(line)==null || rows.some(r=>r.invalid)) return 'Check item discount'
+  return usd.format((lineValue(line)-rows.reduce((n,r)=>n+r.amount,0))/100)
+}))
+const savings=computed(()=>gross.value==null || available.value==null ? null : gross.value-warrantyCredit.value-available.value)
+defineExpose({gross,prices})
+async function addDiscount() {
+  if(!props.form.lines.length) fixedPrice()
+  const line=props.form.lines[0]
+  line.discounts ??= []
+  line.discounts.push(preset())
+  await nextTick()
+  const reasons=panel.value?.querySelectorAll('#edit-panel-3 .entry label:first-child input')
+  reasons?.item(reasons.length-1)?.focus()
+}
 function fixedPrice() {
   manual = props.form.amount
   props.form.lines.push({service_id:0,quantity:1,rate:manual,description:'',discounts:[]})
@@ -68,7 +85,7 @@ async function add() {
   props.form.lines.push({...(props.estimates.length ? {estimate_id:props.estimates[0].id} : {}),service_id:'', quantity:1, rate:'', description:'', ...(props.invoice ? {warranty:false} : {})})
   emit('changed')
   await nextTick()
-  panel.value?.querySelectorAll('select').item(props.form.lines.length - 1)?.focus()
+  panel.value?.querySelectorAll('select[name$=".service_id"]').item(props.form.lines.length - 1)?.focus()
 }
 async function remove(index) {
   const removed = props.form.lines.splice(index,1)[0]
@@ -86,7 +103,7 @@ async function remove(index) {
   }
   emit('changed')
   await nextTick()
-  const next = panel.value?.querySelectorAll('select').item(index) ?? addButton.value
+  const next = panel.value?.querySelectorAll('select[name$=".service_id"]').item(index) ?? addButton.value
   next?.focus()
 }
 function select(line, value) {
@@ -148,23 +165,23 @@ function select(line, value) {
       <small v-if="services.get(line.service_id)?.tax_note" class="tax-note"><b>Private tax note</b> · {{ services.get(line.service_id).tax_note }}</small>
       <strong class="subtotal"><span v-if="!invoice">Total</span>{{lineValue(line) == null ? '—' : usd.format(lineValue(line)/100)}}</strong>
       <small v-if="line.warranty && lineValue(line)">Covered value {{usd.format(lineValue(line)/100)}} · {{line.quantity}} {{line.quantity === 1 ? 'hour' : 'hours'}} · $0.00 due</small>
-      <DiscountEditor v-if="invoice" :line="line" scope="item" label="Item discount"/>
+      <DiscountEditor :line="line" scope="item" label="Item discount"/>
+      <div v-if="!invoice && itemTotals[index]" class="spread"><strong>Adjusted line total</strong><strong>{{itemTotals[index]}}</strong></div>
       <DiscountEditor :line="line" scope="estimate" :label="'Estimate #'+line.estimate_id+' discount'"/>
     </fieldset>
     </section>
     <section v-show="invoice || step===3" v-bind="invoice?{}:{role:'tabpanel',id:'edit-panel-3','aria-labelledby':'edit-tab-3','data-step':3}" :class="{block:!invoice,flat:invoice}">
     <template v-if="!invoice">
-      <h2>Discounts</h2>
-      <template v-if="!form.lines.length">
-        <small>Add services or use a fixed price to apply discounts.</small>
-        <button type="button" @click="fixedPrice">Use fixed price</button>
-      </template>
-      <div v-for="(line,i) in form.lines" :key="i">
-        <strong>Item {{i+1}} · {{services.get(line.service_id)?.name || 'Choose a service'}}</strong>
-        <DiscountEditor :line="line" scope="item" label="Item discount"/>
+      <div class="spread">
+        <h2>Discounts</h2>
+        <button type="button" class="add" :disabled="form.processing" @click="addDiscount">
+          <Plus :size="16" aria-hidden="true"/> Add discount
+        </button>
       </div>
+      <small>Apply discounts to the entire estimate here. Edit individual item discounts in Services.</small>
+      <small v-if="form.lines.length && gross==null">Set the service price in Services to calculate savings.</small>
     </template>
-    <DiscountEditor v-if="form.lines.length" :line="form.lines[0]" scope="document" :label="invoice?'Invoice discount':'Estimate discount'"/>
+    <DiscountEditor v-if="form.lines.length" :line="form.lines[0]" scope="document" :external-add="!invoice" :label="invoice?'Invoice discount':'Estimate discount'"/>
     <small v-if="prices.rows.length">Item discounts apply first. Each percentage at the same level uses the same starting amount.</small>
     <template v-if="invoice && form.lines.length">
       <div class="spread">
@@ -189,7 +206,8 @@ function select(line, value) {
       <template v-if="invoice || prices.rows.length">
         <div class="spread"><span>Original subtotal</span><b>{{gross == null ? '—' : usd.format(gross/100)}}</b></div>
         <div class="spread" v-if="warrantyCredit"><span>90-day warranty credit</span><b>−{{usd.format(warrantyCredit/100)}}</b></div>
-        <div class="spread" v-for="row in prices.rows"><span>{{row.d.description || 'Discount'}}</span><b>{{row.invalid?'Check discount amount':'−'+usd.format(row.amount/100)}}</b></div>
+        <div class="spread" v-for="row in prices.rows"><span><template v-if="!invoice && row.d.scope==='item'">Item {{row.index+1}} · </template>{{row.d.description || 'Discount'}}</span><b>{{row.invalid?'Check discount amount':'−'+usd.format(row.amount/100)}}</b></div>
+        <div v-if="!invoice && savings!=null" class="spread"><strong>Total savings</strong><strong>{{usd.format(savings/100)}}</strong></div>
         <div class="spread" v-if="credit"><span>{{form.credit_label || 'Credit'}}</span><b>−{{usd.format(credit/100)}}</b></div>
       </template>
       <div class="spread">

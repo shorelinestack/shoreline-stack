@@ -2,7 +2,7 @@
 import {computed} from 'vue'
 import {usePage} from '@inertiajs/vue3'
 import {preset} from './discounts'
-const props=defineProps(['line','scope','label'])
+const props=defineProps(['line','scope','label','externalAdd'])
 const catalog=computed(()=>usePage().props.discountCatalog ?? [])
 const entries=computed(()=>(props.line.discounts ?? []).filter(d=>d.scope===props.scope))
 function add(id) {
@@ -12,8 +12,8 @@ function add(id) {
 </script>
 <template>
   <div class="discounts">
-    <div class="actions" v-if="scope!=='estimate'">
-      <button type="button" @click="add()">+ {{label}}</button>
+    <div class="actions" v-if="scope!=='estimate' && (!externalAdd || catalog.length)">
+      <button v-if="!externalAdd" type="button" @click="add()">+ Add {{label.toLowerCase()}}</button>
       <select v-if="catalog.length" :aria-label="label+' from catalog'" @change="add($event.target.value); $event.target.value=''">
         <option disabled selected value="">From catalog</option>
         <option v-for="d in catalog" :key="d.id" :value="d.id">{{d.description}} · {{d.type==='fixed'?'$'+d.value:d.value+'%'}}</option>
