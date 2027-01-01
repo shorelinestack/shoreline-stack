@@ -46,6 +46,7 @@ final class StripeSandbox
         foreach ($draft->lines as $index => $line) {
             $items[] = ['Service '.($index+1), (int) ($line['value_cents'] ?? $line['subtotal_cents'])];
         }
+        if ($discount = Discounts::total($draft->lines)) $items[] = ['Discounts', -$discount];
         if ($draft->warranty_cents) $items[] = ['Warranty coverage', -$draft->warranty_cents];
         if ($draft->credit_cents) $items[] = ['Courtesy credit', -$draft->credit_cents];
         if (array_sum(array_column($items, 1)) !== $draft->amount_cents) throw new RuntimeException('Inconsistent subtotal.');

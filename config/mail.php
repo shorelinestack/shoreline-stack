@@ -6,6 +6,7 @@ if ($mailer === 'resend' && !str_starts_with((string) env('RESEND_API_KEY'), 're
 }
 
 return [
+    'admin_digest_minutes' => (int) env('ADMIN_DIGEST_MINUTES', 0),
     'studio' => env('STUDIO_INBOX', 'contact@shorelinestack.com'),
 
     /*

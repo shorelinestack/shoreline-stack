@@ -21,9 +21,9 @@ final class StudioNotice extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject($this->subject)
-            ->line($this->message)
-            ->action('Open Shoreline Stack', \App\Support\PreviewTabs::base($this->staff).$this->path);
+        $mail = (new MailMessage)
+            ->subject($this->subject);
+        foreach (explode("\n", $this->message) as $line) $mail->line($line);
+        return $mail->action('Open Shoreline Stack', \App\Support\PreviewTabs::base($this->staff).$this->path);
     }
 }
