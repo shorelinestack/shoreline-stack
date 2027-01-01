@@ -379,7 +379,10 @@ test('customer inquiry through approval, update and recorded payment', async ({p
   for (const section of ['Customers','Service catalog','Estimates','Projects','Invoices','Payments','Settings','My profile','Dashboard']) {
     await menu.getByRole('link',{name:section,exact:true}).click()
     await expect(menu.locator('[aria-current="page"]')).toHaveAttribute('aria-label',section)
-    if (section==='Invoices') await expect(admin.locator('main')).toContainText('Value covered · $87.50')
+    if (section==='Invoices') {
+      await expect(admin.locator('main')).toContainText('Value covered · $82.50')
+      await expect(admin.locator('main')).toContainText('Service value $87.50 · Covered $82.50')
+    }
     if (section==='Payments') await expect(admin.locator('main')).toContainText('$150.00')
   }
   await admin.setViewportSize({width:390,height:844})
