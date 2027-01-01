@@ -1,5 +1,5 @@
 <script setup>
-import {ref, nextTick} from 'vue'
+import {computed,ref, nextTick} from 'vue'
 import {Head, Link, router, useForm} from '@inertiajs/vue3'
 import RecordTable from './RecordTable.vue'
 import MilestoneFields from './MilestoneFields.vue'
@@ -55,6 +55,7 @@ const initialTab=new URLSearchParams(location.search).get('tab')
 const active=ref(props.savedDraft ? Math.max(0,tabs.findIndex(t=>t.toLowerCase()===initialTab)) : 0)
 const editorForm=ref(null)
 const serviceEditor=ref(null)
+const estimateCatalog=computed(()=>[...props.catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}])
 const money=cents=>(cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})
 function selectTab(index) {
   active.value=index
@@ -214,7 +215,7 @@ function toggleCustomer() {
             <h2>Milestones</h2>
             <MilestoneFields v-model="estimate.milestones"/>
           </section>
-          <ServiceLines ref="serviceEditor" :step="active" :catalog="[...catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}]" :form="estimate" />
+          <ServiceLines ref="serviceEditor" :step="active" :catalog="estimateCatalog" :form="estimate" />
           <section class="block" role="tabpanel" id="edit-panel-4" aria-labelledby="edit-tab-4" data-step="4" v-show="active===4">
             <h2>Payment</h2>
             <dl v-if="serviceEditor?.prices.rows.length" class="payment-summary">
