@@ -1,4 +1,5 @@
 <script setup>
+import CompanyFields from './CompanyFields.vue'
 import RecordTable from './RecordTable.vue'
 import { computed, ref } from 'vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
@@ -30,7 +31,7 @@ function filter() {
   })
 }
 const creating = ref(false)
-const customer = useForm({ name: '', email: '', phone: '', is_active: true })
+const customer = useForm({ company:'', company_website:'', name: '', email: '', phone: '', is_active: true })
 const dateText = value => new Date(value.replace(' ', 'T') + 'Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})
 const label = value => value.replaceAll('_',' ')
 const rows=computed(()=>props.records.data.map(r=>({
@@ -70,6 +71,7 @@ const rows=computed(()=>props.records.data.map(r=>({
         <label>Email<input type="email" v-model="customer.email" required maxlength="254"></label>
         <label>Phone<input type="tel" v-model="customer.phone" maxlength="40"></label>
       </div>
+      <div class="grid sm:grid-cols-2 gap-4"><CompanyFields :form="customer"/></div>
       <small>New active customers receive a link to set their password.</small>
       <label>Account access<select v-model="customer.is_active"><option :value="true">Active</option><option :value="false">Inactive</option></select></label>
       <div v-for="(message, field) in customer.errors" :key="field" role="alert">{{ message }}</div>

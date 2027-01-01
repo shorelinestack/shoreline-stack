@@ -52,7 +52,7 @@ function save(){
     <template v-if="confirming">
       <p>Return {{org.name}} to an individual account? Organization details will be archived. The owner keeps their login, projects, estimates and billing history.</p>
       <div class="flex gap-4">
-        <button class="danger" :disabled="reverse.processing" @click="reverse.delete(endpoint+'/'+org.id,{preserveScroll:true})">Confirm reversal</button>
+        <button class="danger" :disabled="reverse.processing" @click="reverse.delete(endpoint+'/'+org.id,{preserveScroll:true,preserveState:false})">Confirm reversal</button>
         <button :disabled="reverse.processing" @click="confirming=false">Cancel</button>
       </div>
     </template>

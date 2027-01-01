@@ -36,10 +36,14 @@ class WorkController extends Controller
         }
         if ($admin) {
             $request->validate(['customer' => 'nullable|integer|min:1', 'inquiry' => 'nullable|integer|min:1']);
-            if ($request->routeIs('estimates.create')) $fields[] = 'phone';
+            if ($request->routeIs('estimates.create')) array_push($fields, 'phone', 'company', 'company_website');
             $customers = User::where('is_admin', false)->orderBy('name')->get($fields);
             $customer = $request->filled('customer') ? $customers->find($request->integer('customer')) : null;
             abort_if($request->filled('customer') && ! $customer, 404);
+            if ($customer && $request->routeIs('estimates.create') && ($org = $customer->organization()->first())) {
+                $customer->company = $org->name;
+                $customer->company_website = $org->website;
+            }
             if ($request->filled('inquiry')) {
                 abort_unless($customer, 404);
                 $inquiry = DB::table('inquiries')->where('user_id', $customer->id)

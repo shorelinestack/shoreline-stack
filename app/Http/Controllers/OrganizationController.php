@@ -16,7 +16,7 @@ class OrganizationController extends Controller
         abort_unless($admin === (bool) $request->user()->is_admin, 403);
         $data = $request->validate([
             'name' => 'required|string|max:160',
-            'website' => 'nullable|url:http,https|max:2048',
+            'website' => \App\Support\ProjectLinks::webAddress(),
             'industry' => 'nullable|string|max:120',
             'phone' => 'nullable|string|max:40',
             'address' => 'nullable|string|max:255',
@@ -37,8 +37,9 @@ class OrganizationController extends Controller
             if ($current) {
                 $current->update($data);
             } else {
-                $owner->organization()->create($data);
+                $current = $owner->organization()->create($data);
             }
+            $owner->forceFill(['company'=>$current->name,'company_website'=>$current->website])->save();
         });
 
         $message = $id ? 'Organization saved.' : 'Converted to an organization.';
@@ -54,6 +55,7 @@ class OrganizationController extends Controller
             $owner->organization()->findOrFail($organization)->forceFill([
                 'active' => null, 'archived_at' => now(), 'archived_by' => $request->user()->id,
             ])->save();
+            $owner->forceFill(['company'=>null,'company_website'=>null])->save();
         });
 
         return back()->with('admin_notice', 'Returned to individual. Organization details archived.');

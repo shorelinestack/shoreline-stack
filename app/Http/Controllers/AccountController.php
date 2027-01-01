@@ -18,7 +18,7 @@ class AccountController extends Controller
             'section' => 'profile',
             'emailAvailable' => \App\Services\CustomerSecurity::emailAvailable(),
             'organization' => $request->user()->organization()->first(),
-            'profile' => $request->user()->only('name', 'email', 'phone', 'company', 'email_verified_at'),
+            'profile' => $request->user()->only('name', 'email', 'phone', 'company', 'company_website', 'email_verified_at'),
             'status' => session('account_status'),
         ]);
     }
@@ -29,8 +29,7 @@ class AccountController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:254', Rule::unique('users')->ignore($user)],
-            'phone' => ['nullable', 'string', 'max:40'],
-            'company' => ['nullable', 'string', 'max:160'],
+            ...\App\Support\CustomerDetails::rules($request),
         ]);
         $emailChanged = $data['email'] !== $user->email;
         if ($emailChanged) {
@@ -38,7 +37,10 @@ class AccountController extends Controller
             Password::deleteToken($user);
             $user->email_verified_at = null;
         }
-        $user->fill($data)->save();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user, $data) {
+            $user->newQuery()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            \App\Support\CustomerDetails::save($user, $data);
+        });
         if ($emailChanged) {
             $user->invalidateSessions();
             $request->session()->regenerate(true);

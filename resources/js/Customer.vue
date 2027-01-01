@@ -1,4 +1,5 @@
 <script setup>
+import CompanyFields from './CompanyFields.vue'
 import RecordTable from './RecordTable.vue'
 import { computed } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
@@ -11,6 +12,7 @@ const path = '/admin/customers/' + props.customer.id
 const work = '/work?customer=' + props.customer.id
 const tabs = ['overview', 'inquiries', 'estimates', 'projects', 'billing', 'notes', 'activity']
 const profile = useForm({
+  company:props.customer.company ?? '', company_website:props.customer.company_website ?? '',
   name: props.customer.name, email: props.customer.email, phone: props.customer.phone ?? '',
   is_active: props.customer.is_active
 })
@@ -68,6 +70,7 @@ function rowFor(r) {
           <label>Name<input v-model="profile.name" maxlength="100" required></label>
           <label>Email<input v-model="profile.email" type="email" maxlength="254" required></label>
           <small v-if="profile.email!==customer.email" class="warning">Changing email signs the customer out and resets their password. They’ll need to use Forgot password.</small>
+          <CompanyFields v-if="!customer.organization" :form="profile"/>
           <label>Phone<input v-model="profile.phone" type="tel" maxlength="40"></label>
           <label>Account access<select v-model="profile.is_active"><option :value="true">Active</option><option :value="false">Inactive</option></select></label>
           <small v-if="customer.is_active&&!profile.is_active" class="warning">Saving will sign the customer out and block sign-in.</small>
@@ -75,7 +78,7 @@ function rowFor(r) {
           <div role="alert" v-for="(error,field) in profile.errors" :key="field">{{error}}</div>
           <button class="btn small justify-self-start" :disabled="profile.processing">Save changes</button>
         </form>
-        <OrganizationForm :key="customer.organization?.id ?? 'individual'" :customer-id="customer.id" :organization="customer.organization" :company="customer.company"/>
+        <OrganizationForm v-if="customer.organization" :key="customer.organization?.id ?? 'individual'" :customer-id="customer.id" :organization="customer.organization" :company="customer.company"/>
       </div>
       <form v-if="tab==='notes'" class="panel" @submit.prevent="notes.patch(path+'/notes',{preserveScroll:true})">
         <h2 class="flex gap-2 items-center"><LockKeyhole :size="18"/>Private notes</h2>
