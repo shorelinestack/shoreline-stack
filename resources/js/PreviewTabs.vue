@@ -27,5 +27,7 @@ function openTab(event) {
 :global(html:has(.dev-bar)){scroll-padding-bottom:calc(52px + env(safe-area-inset-bottom))}
 .dev-bar{position:fixed;inset:auto 0 0;z-index:18;display:flex;gap:14px;align-items:center;padding:0 16px env(safe-area-inset-bottom);height:var(--dev-height);background:#102047;color:white;border-top:1px solid #48608d}
 strong{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#bdd6ff}
-select{background:#203867;color:white;width:auto;max-width:54vw;font-size:13px;padding:4px 8px;border:1px solid #718bbf;border-radius:6px}
+.dev-bar select,.dev-bar option{color-scheme:light;background:#fff;color:#102047;font-size:14px;font-weight:600}
+.dev-bar select{width:min(13rem,58vw);height:34px;padding:4px 8px;border:1px solid #718bbf;border-radius:6px;cursor:pointer}
+.dev-bar select:focus-visible{outline:2px solid #9fc9ff;outline-offset:2px}
 </style>
