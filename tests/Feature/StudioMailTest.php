@@ -84,9 +84,7 @@ final class StudioMailTest extends TestCase
     {
         config(['mail.admin_digest_minutes'=>30]);
         \App\Services\AdminDigest::collect('inquiry');
-        $route = \Mockery::mock();
-        Notification::shouldReceive('route')->twice()->andReturn($route);
-        $route->shouldReceive('notify')->once()->andThrow(new \RuntimeException('Unavailable'));
+        Notification::shouldReceive('send')->once()->andThrow(new \RuntimeException('Unavailable'));
         try {
             \App\Services\AdminDigest::deliver();
             $this->fail('Expected transport failure');
@@ -94,7 +92,7 @@ final class StudioMailTest extends TestCase
             $this->assertSame('Unavailable',$e->getMessage());
         }
         $this->assertDatabaseHas('admin_digest_counts',['kind'=>'inquiry','pending'=>1]);
-        $route->shouldReceive('notify')->once()->andReturnUsing(function () {
+        Notification::shouldReceive('send')->once()->andReturnUsing(function () {
             \App\Services\AdminDigest::collect('inquiry');
         });
         \App\Services\AdminDigest::deliver();
