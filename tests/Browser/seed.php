@@ -30,4 +30,11 @@ foreach (['Design'=>25000, 'Setup'=>10000] as $title=>$amount) {
     ]);
     $offer->forceFill(['project_id'=>$title==='Design'?$project->id:null,
         'status'=>$title==='Design'?'converted':'accepted','decided_at'=>now()])->save();
+    if ($title==='Design') {
+        \Illuminate\Support\Facades\DB::table('project_tasks')->insert([
+            'project_id'=>$project->id,'estimate_id'=>$offer->id,'position'=>0,'title'=>'Design',
+            'description'=>'Delivered design files','amount_cents'=>$amount,
+            'source_line'=>json_encode(['quantity'=>1,'unit'=>'fixed','subtotal_cents'=>$amount]),
+        ]);
+    }
 }
