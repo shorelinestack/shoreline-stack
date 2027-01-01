@@ -433,6 +433,27 @@ final class WorkTest extends TestCase
             ->assertDontSee('Private customer memo')->assertDontSee('invoice_key');
     }
 
+    public function test_task_progress_is_admin_only_scoped_and_preserves_the_quote(): void
+    {
+        $project = $this->acceptOffer();
+        $task = DB::table('project_tasks')->sole();
+        $url = "/work/projects/$project->id/tasks/$task->id";
+        $change = ['status'=>'in_progress','previous'=>'pending'];
+        $this->actingAs($this->owner)->patch($url, $change)->assertForbidden();
+        $other = $this->owner->projects()->create(['title'=>'Other']);
+        $this->actingAs($this->admin)->patch("/work/projects/$other->id/tasks/$task->id", $change)->assertNotFound();
+        $this->patch($url, ['status'=>'paid'] + $change)->assertSessionHasErrors('status');
+        $this->patch($url, $change)->assertSessionHasNoErrors();
+        $this->patch($url, ['status'=>'completed'] + $change)->assertSessionHasErrors('status');
+        $this->assertDatabaseHas('project_tasks', ['id'=>$task->id,'status'=>'in_progress','source_line'=>$task->source_line]);
+        $this->patch($url, ['status'=>'completed','previous'=>'in_progress'])->assertSessionHasNoErrors();
+        $this->assertNotSame('completed', $project->refresh()->status);
+        $this->assertDatabaseCount('payments', 0);
+        $project->forceFill(['status'=>'completed'])->save();
+        $this->patch($url, ['status'=>'pending','previous'=>'completed'])->assertSessionHasErrors('status');
+        $this->assertDatabaseHas('project_tasks', ['id'=>$task->id,'status'=>'completed']);
+    }
+
     public function test_completion_requires_settlement_and_explicit_confirmation_for_a_deposit(): void
     {
         $project = $this->acceptOffer();
