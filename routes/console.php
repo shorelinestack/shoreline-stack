@@ -29,3 +29,11 @@ Artisan::command('studio:inbox {id} {--revoke}', function () {
         $this->info('Updated administrator access.');
     }
 })->purpose('Manage full administrator access for a verified account ID');
+
+$summary = Artisan::command('studio:admin-digest', function () {
+    \App\Services\AdminDigest::deliver();
+})->purpose('Send one pending studio activity summary, if any');
+$interval = config('mail.admin_digest_minutes');
+if (isset(\App\Services\AdminDigest::SCHEDULES[$interval])) {
+    $summary->cron(\App\Services\AdminDigest::SCHEDULES[$interval]);
+}

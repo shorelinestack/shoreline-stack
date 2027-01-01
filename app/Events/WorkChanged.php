@@ -10,5 +10,6 @@ final readonly class WorkChanged implements ShouldDispatchAfterCommit
         public string $type,
         public int $userId,
         public int $id,
+        public bool $revision = false,
     ) {}
 }

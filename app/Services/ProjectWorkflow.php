@@ -249,7 +249,7 @@ final class ProjectWorkflow
                 DB::table('inquiries')->where('id', $inquiry->id)->update(['project_id'=>$project->id]);
             }
             $this->advanceInquiry($estimate, 'estimate_sent');
-            event(new WorkChanged('estimate_sent', $customer->id, $estimate->id));
+            event(new WorkChanged('estimate_sent', $customer->id, $estimate->id, $estimate->current_version > 1));
 
             return $estimate;
         });
