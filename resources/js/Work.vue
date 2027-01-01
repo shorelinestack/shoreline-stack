@@ -452,24 +452,31 @@ function submit(form, path) {
           </details>
         </section>
       </div>
-      <section class="projects">
+      <section class="projects" :class="{'project-overview':active==='overview'}">
         <p v-if="!project" class="placeholder">No projects yet.</p>
         <template v-else>
-          <div v-if="active==='overview'" class="overview">
-            <div v-if="!focused">
-              <small>Project #{{ project.id }}</small>
-              <h3>{{ project.title }}</h3>
-              <span class="badge">{{ statusText(project.status) }}</span>
-            </div>
-            <div><small>Estimated completion</small><strong class="flex items-center gap-2"><CalendarDays :size="16" />{{ target ? date(target) : 'Not set' }}</strong></div>
-            <div><small>Approved before tax</small><strong>{{ money(total(accepted)) }}</strong></div>
-            <div><small>Unpaid invoices</small><strong>{{ money(outstanding) }}</strong></div>
-          </div>
           <template v-if="active==='overview'">
-          <p v-if="project.description" class="copy">{{project.description}}</p>
+            <div v-if="!focused" class="row">
+              <h3>{{project.title}}</h3><span class="badge">{{statusText(project.status)}}</span>
+            </div>
+            <section v-for="offer in accepted" :key="offer.id" class="approved" aria-label="Approved estimate">
+              <div class="row">
+                <Link :href="'/work/estimates/'+offer.id">Estimate #{{offer.id}} · v{{offer.current_version}}</Link>
+                <span class="badge">Approved</span>
+              </div>
+              <h2 v-if="offer.title!==project.title">{{offer.title}}</h2>
+              <EstimateSummary :offer="offer"/>
+            </section>
+            <p v-if="project.description && !accepted.some(e=>e.scope?.trim()===project.description.trim())" class="copy">{{project.description}}</p>
+            <div class="overview">
+              <div v-if="project.start_date"><small>Project started</small><strong>{{date(project.start_date)}}</strong></div>
+              <div v-if="accepted.length!==1"><small>Estimated completion</small><strong class="flex items-center gap-2"><CalendarDays :size="16" />{{ target ? date(target) : 'Not set' }}</strong></div>
+              <div v-if="accepted.length!==1"><small>Approved before tax</small><strong>{{money(total(accepted))}}</strong></div>
+              <div v-if="project.tasks.length"><small>Tasks complete</small><strong>{{project.tasks.filter(task=>task.status==='completed').length}} of {{project.tasks.length}}</strong></div>
+              <div><small>Unpaid invoices</small><strong>{{money(outstanding)}}</strong></div>
+            </div>
           <section v-if="project.tasks.length" aria-label="Project tasks">
             <h2>Project tasks</h2>
-            <p>{{project.tasks.filter(task=>task.status==='completed').length}} of {{project.tasks.length}} tasks complete</p>
             <article v-for="task in project.tasks" :key="task.id">
               <div class="row"><strong>{{task.title}}</strong><span>{{money(task.amount_cents)}}</span></div>
               <p class="copy">{{task.description}}</p>
@@ -486,16 +493,14 @@ function submit(form, path) {
               <div v-if="savingTask===task.id && taskChange.errors.status" role="alert">{{taskChange.errors.status}}</div>
             </article>
           </section>
-          <ServiceBreakdown v-for="offer in accepted" :key="offer.id" :lines="offer.lines" :title="`Approved services · #${offer.id}`" />
-          <p v-if="project.start_date">Start date · {{ date(project.start_date) }}</p>
-          <details v-if="isAdmin" :key="'details-'+project.id">
-            <summary>Project schedule</summary>
+          <section v-if="isAdmin" :key="'details-'+project.id" class="schedule">
+            <h2>Project schedule</h2>
             <form @submit.prevent="draft.details.patch('/work/projects/'+project.id,{preserveScroll:true})">
               <label>Start date (visible to customer)<input type="date" v-model="draft.details.start_date"></label>
               <div v-for="message in draft.details.errors" role="alert">{{ message }}</div>
               <button class="btn small" :disabled="draft.details.processing">Save project details</button>
             </form>
-          </details>
+          </section>
           <SensitiveData v-if="isAdmin" :key="'private-'+project.id" :project-id="project.id" />
           </template>
           <ProjectCollaboration v-show="['overview','milestones','communication'].includes(active)" :tab="active" @discuss="tab='communication'" :key="'collab-'+project.id" :project="project" :is-admin="isAdmin" :can-edit="!!customer.is_active" />
@@ -723,6 +728,12 @@ h3{margin:8px 0 16px}
 .empty svg{margin:0 auto 16px}
 .empty h2{justify-content:center}
 .projects{margin-top:32px;padding-top:28px;border-top:1px solid var(--line)}
+.projects.project-overview{max-width:920px;margin:0 auto;padding:0;border:0}
+.approved{display:grid;gap:14px;min-width:0;margin-bottom:18px;background:var(--paper);color:var(--ink);padding:clamp(16px,3vw,32px);border-radius:18px;border:1px solid var(--line)}
+.approved a{color:var(--sea);font-weight:700}
+.schedule{margin:20px 0}
+.schedule h2{margin-bottom:10px}
+.project-overview .single section{max-width:none}
 .entry{padding:16px 0;border-bottom:1px solid var(--line)}
 .entry .row+.row,.entry small+.row{margin-top:8px}
 .saved-drafts{background:var(--wash);border-radius:12px;padding:16px;margin-bottom:14px}
