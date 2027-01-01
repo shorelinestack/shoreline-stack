@@ -16,6 +16,8 @@ Route::middleware(AdminAccess::class)->prefix('admin')->controller(AdminControll
     Route::patch('/invoice-drafts/{id}', [\App\Http\Controllers\InvoiceDraftController::class, 'save'])->whereNumber('id');
     Route::get('/invoice-tax.csv', 'taxExport');
     Route::get('/', 'index')->name('admin');
+    Route::put('/settings/access', [\App\Http\Controllers\CustomerSecurityController::class, 'access'])
+        ->middleware('throttle:5,1,admin-security:');
     Route::put('/settings/security', [\App\Http\Controllers\CustomerSecurityController::class, 'settings'])
         ->middleware('throttle:5,1,admin-security:');
     Route::get('/{section}', 'ledger')->whereIn('section', ['estimates','projects','invoices','payments','settings']);

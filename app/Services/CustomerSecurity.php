@@ -7,6 +7,17 @@ use Illuminate\Support\Facades\DB;
 
 final class CustomerSecurity
 {
+    public static function accessMode(): string
+    {
+        if (config('app.inquiry_only')) return 'inquiry';
+        $attributes = request()->attributes;
+        if (!$attributes->has('customer_access_mode')) {
+            $mode = self::policy()->access_mode ?? (app()->isProduction() ? 'inquiry' : 'open');
+            $attributes->set('customer_access_mode', $mode);
+        }
+        return $attributes->get('customer_access_mode');
+    }
+
     public static function emailAvailable(): bool
     {
         return config('app.env') !== 'production' || !in_array(config('mail.default'), ['array', 'log'], true);

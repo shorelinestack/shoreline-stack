@@ -11,6 +11,25 @@ class EnsureActiveAccount
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->is('status') && !$request->user()) return $next($request);
+        $mode = \App\Services\CustomerSecurity::accessMode();
+        if ($mode === 'existing' && $request->is('signup')) {
+            return $request->isMethod('GET') ? redirect('/login') : response('Registration is closed.', 403);
+        }
+        if ($mode === 'inquiry') {
+            if ($request->user() && !$request->user()->is_admin) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+                if (!$request->is('/', 'contact', 'services', 'pricing', 'portfolio', 'portfolio/*', 'portal', 'admin/login')) {
+                    return $request->isMethod('GET') ? redirect('/portal') : response('Customer access is temporarily unavailable.', 403);
+                }
+            }
+            if ($request->is('signup','login','forgot-password','reset-password','reset-password/*','email/*','security','security/*')) {
+                return $request->isMethod('GET') ? redirect('/portal') : response('Customer access is temporarily unavailable.', 403);
+            }
+        }
+
         if ($request->user()?->is_active === false) {
             Auth::logout();
             $request->session()->invalidate();

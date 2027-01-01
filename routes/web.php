@@ -10,6 +10,25 @@ use App\Services\CustomerSecurity;
 
 Route::get('/status', [\App\Http\Controllers\StatusController::class, 'page']);
 
+Route::get('/admin/login', function () {
+    if (CustomerSecurity::accessMode() !== 'inquiry') return redirect('/login');
+    if (Auth::check()) return redirect('/admin');
+    return Inertia::render('Site', [
+        'section'=>'login', 'appVersion'=>config('app.version'), 'emailAvailable'=>false,
+    ]);
+});
+
+Route::post('/admin/login', function (Request $request) {
+    abort_unless(CustomerSecurity::accessMode() === 'inquiry', 404);
+    $credentials = $request->validate(['email'=>'required|email','password'=>'required|string']);
+    if (!Auth::attempt($credentials + ['is_admin'=>true,'is_active'=>true])) {
+        throw ValidationException::withMessages(['email'=>'Check your email address and password.']);
+    }
+    $request->session()->forget('security');
+    $request->session()->regenerate();
+    return redirect()->intended('/admin');
+})->middleware(['guest','throttle:6,1,login:']);
+
 require __DIR__.'/accounts.php';
 require __DIR__.'/inquiries.php';
 require __DIR__.'/customers.php';
@@ -94,6 +113,10 @@ Route::get('/{section?}',function(Request $request,string $section='home'){
     }
     if ($section==='contact' && Auth::check()) {
         return to_route('requests.create', $request->only('type', 'service'));
+    }
+    if (CustomerSecurity::accessMode() === 'inquiry' && $section==='portal') {
+        if (Auth::check()) return redirect('/admin');
+        return Inertia::render('Site', ['section'=>'portal','appVersion'=>config('app.version')]);
     }
     if ($section==='portal') return redirect(Auth::check() ? '/profile' : '/login');
     abort_unless(in_array($section,$pages,true),404);
