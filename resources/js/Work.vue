@@ -75,6 +75,19 @@ const shownHistory = computed(()=>history.value.filter(e=>matches('estimate-'+e.
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const money = cents => usd.format(cents / 100)
 const date = value => new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', { dateStyle: 'medium' })
+const taskLabels = {pending:'Pending', in_progress:'In progress', in_review:'In review', completed:'Completed'}
+const taskChange = useForm({status:'',previous:''})
+const savingTask = ref(null)
+function setProgress(task, select) {
+  const status = select.value
+  select.value = task.status
+  if (taskChange.processing || status===task.status) return
+  savingTask.value = task.id
+  taskChange.clearErrors()
+  taskChange.previous = task.status
+  taskChange.status = status
+  taskChange.patch('/work/projects/'+task.project_id+'/tasks/'+task.id,{preserveScroll:true})
+}
 const statusText = value => value.replaceAll('_', ' ')
 const selected = ref(Number(query.get('project')) || null)
 const project = computed(() => props.projects.find(p => p.id === selected.value) ?? props.projects[0])
@@ -444,10 +457,21 @@ function submit(form, path) {
           <p v-if="project.description" class="copy">{{project.description}}</p>
           <section v-if="project.tasks.length" aria-label="Project tasks">
             <h2>Project tasks</h2>
-            <article v-for="(task,i) in project.tasks" :key="i">
+            <p>{{project.tasks.filter(task=>task.status==='completed').length}} of {{project.tasks.length}} tasks complete</p>
+            <article v-for="task in project.tasks" :key="task.id">
               <div class="row"><strong>{{task.title}}</strong><span>{{money(task.amount_cents)}}</span></div>
               <p class="copy">{{task.description}}</p>
-              <small>{{statusText(task.status)}} · <Link :href="estimateUrl(task.estimate_id)">Estimate #{{task.estimate_id}}</Link></small>
+              <div class="row">
+                <small><Link :href="estimateUrl(task.estimate_id)">Estimate #{{task.estimate_id}}</Link></small>
+                <select v-if="isAdmin && customer.is_active && !['completed','cancelled'].includes(project.status)"
+                  style="width:auto" :aria-label="'Status for '+task.title" :value="task.status"
+                  :disabled="taskChange.processing" @change="setProgress(task,$event.target)">
+                  <option v-for="(label,key) in taskLabels" :key="key" :value="key">{{label}}</option>
+                </select>
+                <span v-else class="badge">{{taskLabels[task.status] ?? statusText(task.status)}}</span>
+              </div>
+              <small v-if="savingTask===task.id && taskChange.processing" role="status">Saving…</small>
+              <div v-if="savingTask===task.id && taskChange.errors.status" role="alert">{{taskChange.errors.status}}</div>
             </article>
           </section>
           <ServiceBreakdown v-for="offer in accepted" :key="offer.id" :lines="offer.lines" :title="`Approved services · #${offer.id}`" />

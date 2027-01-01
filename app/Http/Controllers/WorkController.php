@@ -92,7 +92,7 @@ class WorkController extends Controller
             ->whereIn('c.project_id', $ids)->orderByDesc('c.id')
             ->get(['c.id', 'c.project_id', 'c.body', 'c.milestone_id', 'c.created_at', 'u.name as author_name', 'u.is_admin'])->groupBy('project_id');
         $tasks = DB::table('project_tasks')->whereIn('project_id', $ids)->orderBy('id')
-            ->get(['project_id','estimate_id','title','description','amount_cents','status'])->groupBy('project_id');
+            ->get(['id','project_id','estimate_id','title','description','amount_cents','status'])->groupBy('project_id');
         foreach ($projects as $project) {
             $project->tasks = $tasks->get($project->id, []);
             $project->milestones = $milestones->get($project->id, []);
@@ -154,6 +154,30 @@ class WorkController extends Controller
         $project->save();
 
         return response()->json(['saved' => true]);
+    }
+
+    public function taskStatus(Request $request, int $project, int $task): RedirectResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['pending','in_progress','in_review','completed'])],
+            'previous' => 'required|string|max:16',
+        ]);
+        $record = DB::transaction(function () use ($project, $task, $data) {
+            $record = Project::lockForUpdate()->findOrFail($project);
+            $row = DB::table('project_tasks')->where('project_id', $project)->where('id', $task)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            if (in_array($record->status, ['completed','cancelled'], true) || !$record->customer()->where('is_active', true)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['status'=>'Only active customers with open projects can receive task updates.']);
+            }
+            if ($row->status !== $data['previous'] && $row->status !== $data['status']) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['status'=>'This task changed. Refresh the page before updating it.']);
+            }
+            if ($row->status !== $data['status']) {
+                DB::table('project_tasks')->where('id', $task)->update(['status'=>$data['status'], 'updated_at'=>now()]);
+            }
+            return $record;
+        });
+        return $this->customerPage($record, 'Task progress saved.');
     }
 
     public function details(Request $request, Project $project): RedirectResponse
