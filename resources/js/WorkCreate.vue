@@ -1,6 +1,6 @@
 <script setup>
 import {computed,ref, nextTick} from 'vue'
-import {Head, Link, router, useForm} from '@inertiajs/vue3'
+import {Head, Link, router, useForm, usePage} from '@inertiajs/vue3'
 import RecordTable from './RecordTable.vue'
 import ProjectTemplatePicker from './ProjectTemplatePicker.vue'
 import MilestoneFields from './MilestoneFields.vue'
@@ -54,11 +54,38 @@ const scopeEditor = ref(null)
 const tabs=['Estimate','Milestones','Services','Discounts','Payment','Requirements','Completion']
 const initialTab=new URLSearchParams(location.search).get('tab')
 const active=ref(props.savedDraft ? Math.max(0,tabs.findIndex(t=>t.toLowerCase()===initialTab)) : 0)
+const compare=Boolean(usePage().props.previewTabs) || location.hostname==='127.0.0.1'
+const layoutKey='shoreline.estimateLayout'
+const v2=ref(false)
+const sections=computed(()=>v2.value?[1,2,3,5]:[0,1,2,3,4,5,6])
+function switchLayout(next) {
+  v2.value=next
+  if(!sections.value.includes(active.value)) active.value=1
+  try { sessionStorage.setItem(layoutKey,next?'2':'1') } catch {}
+}
+if(compare) {
+  try { if(sessionStorage.getItem(layoutKey)==='2') switchLayout(true) } catch {}
+}
+function arrowTab(delta) {
+  const list=sections.value
+  selectTab(list[(list.indexOf(active.value)+delta+list.length)%list.length])
+}
+const endDate=computed(()=>{
+  if(!estimate.estimated_start || !estimate.milestones.length) return ''
+  const days=estimate.milestones.map(m=>m.days_from_start)
+  if(days.some(n=>n==null || n==='' || !Number.isInteger(Number(n)) || n<0 || n>3650)) return ''
+  const start=new Date(estimate.estimated_start+'T00:00:00Z')
+  if(!Number.isFinite(start.getTime())) return ''
+  start.setUTCDate(start.getUTCDate()+Math.max(...days))
+  return start.toISOString().slice(0,10)
+})
+estimate.transform(data=>v2.value && endDate.value ? {...data,due_date:endDate.value} : data)
 const editorForm=ref(null)
 const serviceEditor=ref(null)
 const estimateCatalog=computed(()=>[...props.catalog,{id:0,unit:'fixed',code:'FIXED',name:'Fixed price'}])
 const money=cents=>(cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})
 function selectTab(index) {
+  if(!sections.value.includes(index)) return
   active.value=index
   nextTick(()=>document.getElementById('edit-tab-'+index)?.focus())
 }
@@ -70,13 +97,14 @@ function onError(errors) {
 }
 async function sendEstimate() {
   if (!estimate.scope.trim()) {
-    active.value=0
+    if(!v2.value) active.value=0
     await nextTick()
     return scopeEditor.value.open()
   }
   const invalid=editorForm.value.querySelector('input:invalid,textarea:invalid,select:invalid')
   if(invalid) {
-    active.value=Number(invalid.closest('[data-step]')?.dataset.step ?? 0)
+    const step=Number(invalid.closest('[data-step]')?.dataset.step ?? 0)
+    if(sections.value.includes(step)) active.value=step
     await nextTick()
     invalid.reportValidity()
     return
@@ -199,26 +227,45 @@ function toggleCustomer() {
         <label v-if="projects.length" class="flex items-center gap-2"><input type="checkbox" style="width:auto" v-model="addEstimate">Add a new estimate for this request</label>
         <button class="btn" :disabled="!linkForm.project_id || linkForm.processing">Link project</button>
       </form>
-      <form v-else data-testid="estimate-form" ref="editorForm" novalidate @submit.prevent="sendEstimate">
-          <div role="tablist" aria-label="Estimate sections">
-            <button v-for="(label,i) in tabs" :key="label" type="button" role="tab"
-              :id="'edit-tab-'+i" :aria-selected="active===i" :aria-controls="'edit-panel-'+i" :tabindex="active===i?0:-1"
-              @keydown.right.prevent="selectTab((i+1)%tabs.length)" @keydown.left.prevent="selectTab((i+tabs.length-1)%tabs.length)"
-              @click="active=i">{{label}}<span v-if="i===3 && estimate.lines.some(l=>l.discounts?.length)" aria-hidden="true"> •</span></button>
+      <form v-else data-testid="estimate-form" ref="editorForm" :class="{overview:v2}" novalidate @submit.prevent="sendEstimate">
+          <div v-if="compare" class="layouts" role="group" aria-label="Editor layout">
+            <span>Editor layout</span>
+            <button type="button" :aria-pressed="!v2" @click="switchLayout(false)">V1 · All tabs</button>
+            <button type="button" :aria-pressed="v2" @click="switchLayout(true)">V2 · Estimate form</button>
           </div>
-          <section class="block" role="tabpanel" id="edit-panel-0" aria-labelledby="edit-tab-0" data-step="0" v-show="active===0">
-            <h2>Estimate</h2>
+          <section class="block" :role="v2?'region':'tabpanel'" id="edit-panel-0" :aria-labelledby="v2?'main-heading':'edit-tab-0'" data-step="0" v-show="v2 || active===0">
+            <h2 id="main-heading">Estimate</h2>
             <ProjectTemplatePicker :form="estimate"/>
             <label>Estimate title<input name="title" v-model="estimate.title" maxlength="160" required></label>
             <ScopeEditor ref="scopeEditor" v-model="estimate.scope" :title="estimate.title" @saved="estimate.clearErrors('scope')" />
-            <label>Estimated start<input name="estimated_start" type="date" v-model="estimate.estimated_start"></label>
+            <div class="pair">
+              <label>Estimated start<input name="estimated_start" type="date" v-model="estimate.estimated_start"></label>
+              <label v-if="v2">Estimated end
+                <input v-if="endDate" type="date" :value="endDate" readonly>
+                <input v-else type="date" v-model="estimate.due_date" :min="estimate.estimated_start || undefined" required>
+                <small>{{endDate?'Calculated from the last milestone.':'Set a start and milestone to calculate, or enter a date.'}}</small>
+              </label>
+            </div>
+            <template v-if="v2">
+              <label>Payment terms<textarea name="terms" v-model="estimate.terms" maxlength="4000" rows="2" required></textarea></label>
+              <div class="calculated" aria-live="polite"><strong>Estimated total before tax</strong>
+                <output>{{money(Math.round(Number(estimate.amount || 0)*100))}}</output>
+              </div>
+              <small v-if="!estimate.lines.length">Add a service or fixed price in Services to calculate the total.</small>
+            </template>
           </section>
+          <div role="tablist" aria-label="Estimate sections">
+            <button v-for="i in sections" :key="i" type="button" role="tab"
+              :id="'edit-tab-'+i" :aria-selected="active===i" :aria-controls="'edit-panel-'+i" :tabindex="active===i?0:-1"
+              @keydown.right.prevent="arrowTab(1)" @keydown.left.prevent="arrowTab(-1)"
+              @click="active=i">{{tabs[i]}}<span v-if="i===3 && estimate.lines.some(l=>l.discounts?.length)" aria-hidden="true"> •</span></button>
+          </div>
           <section class="block" role="tabpanel" id="edit-panel-1" aria-labelledby="edit-tab-1" data-step="1" v-show="active===1">
             <h2>Milestones</h2>
             <MilestoneFields v-model="estimate.milestones"/>
           </section>
           <ServiceLines ref="serviceEditor" :step="active" :catalog="estimateCatalog" :form="estimate" />
-          <section class="block" role="tabpanel" id="edit-panel-4" aria-labelledby="edit-tab-4" data-step="4" v-show="active===4">
+          <section v-if="!v2" class="block" role="tabpanel" id="edit-panel-4" aria-labelledby="edit-tab-4" data-step="4" v-show="active===4">
             <h2>Payment</h2>
             <dl v-if="serviceEditor?.prices.rows.length" class="payment-summary">
               <div><dt>Services subtotal</dt><dd>{{serviceEditor.gross==null?'—':money(serviceEditor.gross)}}</dd></div>
@@ -237,7 +284,7 @@ function toggleCustomer() {
               <label>Potential blockers<textarea v-model="estimate.blockers" placeholder="Third-party approvals…" rows="2" maxlength="4000"/></label>
             </div>
           </section>
-          <section class="block" role="tabpanel" id="edit-panel-6" aria-labelledby="edit-tab-6" data-step="6" v-show="active===6">
+          <section v-if="!v2" class="block" role="tabpanel" id="edit-panel-6" aria-labelledby="edit-tab-6" data-step="6" v-show="active===6">
             <h2>Completion</h2>
             <label>Estimated completion<input name="due_date" v-model="estimate.due_date" :min="estimate.estimated_start || undefined" type="date" required></label>
           </section>
@@ -283,4 +330,13 @@ main.sheet{max-width:1060px}
 .payment-summary{display:grid;gap:6px;font-variant-numeric:tabular-nums}
 .payment-summary div{display:flex;justify-content:space-between;gap:12px}
 .payment-summary dd{white-space:nowrap;font-weight:700}
+.layouts{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:10px 16px;font-size:13px}
+.layouts button{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-weight:700}
+.layouts button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+form:not(.overview) [role=tablist]{order:-1}
+form:not(.overview) .layouts{order:-2}
+.overview [role=tablist]{border-radius:0}
+.calculated{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;background:var(--wash);padding:14px 16px;border-radius:10px}
+.calculated output{font-size:1.4rem;font-weight:800;font-variant-numeric:tabular-nums}
+.pair small{display:block;font-weight:400;margin-top:5px}
 </style>
