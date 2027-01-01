@@ -2,18 +2,21 @@
 import {ref} from 'vue'
 import {CircleHelp, Maximize2, X} from 'lucide-vue-next'
 
-defineProps({title:String})
-const scope=defineModel({type:String,required:true})
+const props=defineProps({
+  title:String,field:{type:String,default:'scope'},label:{type:String,default:'Scope of work'},
+  placeholder:String,optional:Boolean
+})
+const scope=defineModel({type:[String,null],required:true})
 const emit=defineEmits(['saved'])
 const editor=ref(null)
 const help=ref(null)
 const draft=ref('')
 function open() {
-  draft.value=scope.value
+  draft.value=scope.value ?? ''
   editor.value.showModal()
 }
 function save() {
-  if (!draft.value.trim()) return
+  if (!props.optional && !draft.value.trim()) return
   scope.value=draft.value
   emit('saved')
   editor.value.close()
@@ -25,32 +28,33 @@ defineExpose({open})
   <div class="scope">
     <div class="toolbar">
       <div class="heading">
-        <label for="scope-preview">Scope of work</label>
-        <button type="button" class="help" aria-label="Scope of work help" @click="help.showModal()"><CircleHelp :size="18"/></button>
+        <label :for="field+'-preview'">{{label}}</label>
+        <button v-if="!optional" type="button" class="help" aria-label="Scope of work help" @click="help.showModal()"><CircleHelp :size="18"/></button>
       </div>
-      <button type="button" class="expand" aria-haspopup="dialog" @click="open"><Maximize2 :size="15"/> Edit full screen</button>
+      <button type="button" class="expand" :aria-label="optional?'Edit full screen · '+label:'Edit full screen'" aria-haspopup="dialog" @click="open"><Maximize2 :size="15"/> Edit full screen</button>
     </div>
-    <textarea id="scope-preview" rows="3" readonly aria-haspopup="dialog" :value="scope" placeholder="Click to describe the work and acceptance criteria" @click="open" @keydown.enter.prevent="open" @keydown.space.prevent="open"></textarea>
+    <textarea v-if="optional" :id="field+'-preview'" v-model="scope" rows="4" maxlength="4000" :placeholder="placeholder"></textarea>
+    <textarea v-else id="scope-preview" rows="3" readonly aria-haspopup="dialog" :value="scope" placeholder="Click to describe the work and acceptance criteria" @click="open" @keydown.enter.prevent="open" @keydown.space.prevent="open"></textarea>
 
-    <dialog ref="editor" class="editor" aria-labelledby="scope-title">
+    <dialog ref="editor" class="scope-dialog" :aria-labelledby="field+'-title'">
       <header class="heading">
-        <h2 id="scope-title">Scope of work</h2>
-        <button type="button" class="help" aria-label="Scope of work help" @click="help.showModal()"><CircleHelp :size="21"/></button>
+        <h2 :id="field+'-title'">{{label}}</h2>
+        <button v-if="!optional" type="button" class="help" aria-label="Scope of work help" @click="help.showModal()"><CircleHelp :size="21"/></button>
       </header>
       <div class="writing">
         <p>{{title || 'New estimate'}}</p>
-        <textarea v-model="draft" autofocus maxlength="4000" aria-label="Edit scope of work" placeholder="Describe the deliverables, requirements, acceptance criteria and exclusions…"></textarea>
+        <textarea v-model="draft" autofocus maxlength="4000" :aria-label="'Edit '+label.toLowerCase()" :placeholder="placeholder || 'Describe the deliverables, requirements, acceptance criteria and exclusions…'"></textarea>
       </div>
       <footer class="toolbar">
         <small>{{draft.length.toLocaleString('en-US')}} / 4,000 characters</small>
         <div class="heading">
           <button class="btn secondary small" type="button" @click="editor.close()">Cancel</button>
-          <button class="btn small" type="button" :disabled="!draft.trim()" @click="save">Save scope</button>
+          <button class="btn small" type="button" :disabled="!optional && !draft.trim()" @click="save">Save {{field}}</button>
         </div>
       </footer>
     </dialog>
 
-    <dialog ref="help" class="guide" aria-labelledby="guide-title">
+    <dialog v-if="!optional" ref="help" class="guide" aria-labelledby="guide-title">
       <header class="toolbar">
         <h2 id="guide-title">Writing a scope of work</h2>
         <button type="button" aria-label="Close help" autofocus @click="help.close()"><X :size="22"/></button>
@@ -81,6 +85,7 @@ defineExpose({open})
 
 <style scoped>
 .scope{min-width:0}
+.scope>textarea{width:100%;margin-top:5px}
 .toolbar,.heading,.expand,.help{display:flex;align-items:center;gap:8px}
 .toolbar{justify-content:space-between;flex-wrap:wrap}
 .help,.expand{color:var(--sea);font-size:14px;font-weight:650;min-height:32px}
@@ -91,7 +96,7 @@ dialog{margin:auto;padding:0;color:var(--ink);background:var(--paper);border:0;o
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgb(6 20 43 / .6)}
 :global(html:has(.scope dialog[open])){overflow:hidden}
-.editor{width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0}
+.scope-dialog{position:fixed;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0}
 header,footer{padding:14px clamp(16px,4vw,52px);border-bottom:1px solid var(--line);flex:none}
 footer{border-top:1px solid var(--line);border-bottom:0}
 footer .heading{margin-left:auto}
